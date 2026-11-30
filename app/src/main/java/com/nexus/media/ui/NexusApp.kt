@@ -23,6 +23,10 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -75,7 +79,7 @@ fun NexusApp(c: AppContainer) {
             c.player.restore()
         }
     }
-    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF0D1740), Color(0xFF060A1C), Color.Black)))) {
+    GlassBackground(Modifier.fillMaxSize()) {
         if (!granted) {
             Column(
                 Modifier.fillMaxSize().padding(32.dp),
@@ -84,7 +88,7 @@ fun NexusApp(c: AppContainer) {
             ) {
                 Text("NEXUS Media", style = MaterialTheme.typography.headlineMedium)
                 Spacer(Modifier.height(12.dp))
-                Text("Izinkan akses ke musik dan video di perangkat agar library bisa dipindai.")
+                Text("Izinkan akses ke musik di perangkat agar library bisa dipindai.")
                 Spacer(Modifier.height(20.dp))
                 Button(onClick = { launcher.launch(MediaPermissions.required()) }) { Text("Beri izin") }
             }
@@ -222,7 +226,7 @@ private fun MainScaffold(c: AppContainer) {
             drawerState = drawer,
             gesturesEnabled = drawer.isOpen,
             drawerContent = {
-                ModalDrawerSheet {
+                ModalDrawerSheet(drawerContainerColor = Color(0xE6101830)) {
                     Text("NEXUS Media", Modifier.padding(24.dp), style = MaterialTheme.typography.titleLarge)
                     drawerItems.forEach { t ->
                         NavigationDrawerItem(
@@ -247,12 +251,7 @@ private fun MainScaffold(c: AppContainer) {
             Box(Modifier.fillMaxSize()) {
                 Scaffold(
                     containerColor = Color.Transparent,
-                    bottomBar = {
-                        Column {
-                            MiniPlayer(c) { full = true }
-                            BottomBar(if (onMain) pager.currentPage else -1, goTab)
-                        }
-                    }
+                    bottomBar = { MiniPlayer(c) { full = true } }
                 ) { pad ->
                     NavHost(
                         nav, startDestination = "main", modifier = Modifier.padding(pad),
@@ -273,8 +272,8 @@ private fun MainScaffold(c: AppContainer) {
                                 ) {
                                     when (page) {
                                         0 -> HomeScreen(vm, nav)
-                                        1 -> VideoScreen(vm, nav)
-                                        2 -> MusicScreen(vm, nav)
+                                        1 -> MusicScreen(vm, nav)
+                                        2 -> OnlineScreen(nav)
                                         3 -> LibraryScreen(vm, nav)
                                         else -> SettingsScreen(vm)
                                     }
@@ -295,6 +294,7 @@ private fun MainScaffold(c: AppContainer) {
                         }
                     }
                 }
+                FloatingNav(if (onMain) pager.currentPage else -1, goTab, c.prefs)
                 AnimatedVisibility(
                     visible = full,
                     enter = slideInVertically(tween(320)) { it } + fadeIn(tween(320)),
@@ -308,23 +308,99 @@ private fun MainScaffold(c: AppContainer) {
     }
 }
 
+/**
+ * Navigation ball: tap it to morph into the nav bar, press and hold to drag it anywhere;
+ * on release it morphs into the nav bar at the spot where you dropped it.
+ */
 @Composable
-private fun BottomBar(selected: Int, onSelect: (Int) -> Unit) {
+private fun FloatingNav(selected: Int, onSelect: (Int) -> Unit, prefs: com.nexus.media.data.preferences.UserPreferences) {
     val tabs = listOf(
         NavTab("home", "Beranda", Icons.Rounded.Home),
-        NavTab("video", "Video", Icons.Rounded.Videocam),
         NavTab("music", "Musik", Icons.Rounded.MusicNote),
-        NavTab("library", "Pustaka", Icons.Rounded.VideoLibrary),
+        NavTab("online", "Online", Icons.Rounded.CloudQueue),
+        NavTab("library", "Pustaka", Icons.Rounded.PlaylistPlay),
         NavTab("settings", "Setelan", Icons.Rounded.Settings)
     )
-    NavigationBar(containerColor = Color(0xE60A1020)) {
-        tabs.forEachIndexed { i, t ->
-            NavigationBarItem(
-                selected = selected == i,
-                onClick = { onSelect(i) },
-                icon = { Icon(t.icon, null) },
-                label = { Text(t.label, maxLines = 1) }
+    val d = androidx.compose.ui.platform.LocalDensity.current
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val sw = with(d) { maxWidth.toPx() }
+        val sh = with(d) { maxHeight.toPx() }
+        val ball = with(d) { 58.dp.toPx() }
+        val barW = minOf(sw - with(d) { 24.dp.toPx() }, with(d) { 360.dp.toPx() })
+        val barH = with(d) { 70.dp.toPx() }
+        val edge = with(d) { 12.dp.toPx() }
+
+        var fx by remember { mutableFloatStateOf(prefs.navFx) }
+        var fy by remember { mutableFloatStateOf(prefs.navFy) }
+        var expanded by rememberSaveable { mutableStateOf(false) }
+        var dragging by remember { mutableStateOf(false) }
+        val t by androidx.compose.animation.core.animateFloatAsState(
+            if (expanded && !dragging) 1f else 0f,
+            spring(dampingRatio = 0.72f, stiffness = 320f), label = "navMorph"
+        )
+        val lift by androidx.compose.animation.core.animateFloatAsState(if (dragging) 1.15f else 1f, label = "navLift")
+
+        if (t > 0.01f) {
+            // tap anywhere outside to fold back into the ball
+            Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { expanded = false } })
+        }
+
+        val w = (ball + (barW - ball) * t).coerceAtLeast(ball)
+        val h = (ball + (barH - ball) * t).coerceAtLeast(ball)
+        val left = (fx * sw - w / 2).coerceIn(edge, (sw - w - edge).coerceAtLeast(edge))
+        val top = (fy * sh - h / 2).coerceIn(edge, (sh - h - edge).coerceAtLeast(edge))
+        val collapsed = t < 0.5f
+
+        Box(
+            Modifier
+                .offset { androidx.compose.ui.unit.IntOffset(left.toInt(), top.toInt()) }
+                .size(with(d) { w.toDp() }, with(d) { h.toDp() })
+                .graphicsLayer { scaleX = lift; scaleY = lift }
+                .glow(ElectricBlue, 14.dp, 40.dp, 0.5f * (1f - t))
+                .glass(RoundedCornerShape(50), 1.5f, ElectricBlue)
+                .pointerInput(collapsed) {
+                    if (collapsed) detectTapGestures(onTap = { expanded = true })
+                }
+                .pointerInput(collapsed) {
+                    if (collapsed) detectDragGesturesAfterLongPress(
+                        onDragStart = { dragging = true },
+                        onDrag = { change, delta ->
+                            change.consume()
+                            val lo = ball / 2 + edge
+                            fx = (fx * sw + delta.x).coerceIn(lo, (sw - lo).coerceAtLeast(lo)) / sw
+                            fy = (fy * sh + delta.y).coerceIn(lo, (sh - lo).coerceAtLeast(lo)) / sh
+                        },
+                        onDragEnd = {
+                            dragging = false; expanded = true
+                            prefs.navFx = fx; prefs.navFy = fy
+                        },
+                        onDragCancel = { dragging = false; prefs.navFx = fx; prefs.navFy = fy }
+                    )
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                tabs.getOrNull(selected)?.icon ?: Icons.Rounded.Apps, null, tint = Color.White,
+                modifier = Modifier.size(26.dp).graphicsLayer { alpha = (1f - t * 2f).coerceIn(0f, 1f) }
             )
+            if (t > 0.3f) Row(
+                Modifier.fillMaxSize().padding(6.dp).graphicsLayer { alpha = ((t - 0.3f) / 0.5f).coerceIn(0f, 1f) },
+                horizontalArrangement = Arrangement.SpaceEvenly
+            ) {
+                tabs.forEachIndexed { i, tab ->
+                    val on = selected == i
+                    Column(
+                        Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(50))
+                            .then(if (on) Modifier.glass(RoundedCornerShape(50), 1.6f, ElectricBlue) else Modifier)
+                            .clickable { onSelect(i); expanded = false },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Icon(tab.icon, null, tint = if (on) Color.White else Color.White.copy(alpha = 0.65f), modifier = Modifier.size(22.dp))
+                        Text(tab.label, maxLines = 1, fontSize = 10.sp, color = if (on) Color.White else Color.White.copy(alpha = 0.65f))
+                    }
+                }
+            }
         }
     }
 }

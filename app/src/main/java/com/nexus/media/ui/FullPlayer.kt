@@ -396,40 +396,34 @@ private fun VinylDisc(item: MediaEntity, playing: Boolean, accent: Color, progre
                 radius = r, center = center
             )
         }
-        // tonearm: S-shaped like a real turntable. It stays still on the record while playing and swings away when paused.
+        // tonearm: straight shaft that bends near the end (|  then an angled head). It stays still on the record while playing
+        // and swings away when paused.
         Canvas(Modifier.fillMaxSize()) {
             val w = size.width
             val h = size.height
             val pivot = Offset(w * 0.90f, h * 0.09f)
-            val armLen = w * 0.78f
-            val deg = 21f - 19f * rest                 // 21 deg = on the record, 2 deg = parked outside
-            val rad = Math.toRadians(deg.toDouble())
-            val tip = Offset(pivot.x - (armLen * sin(rad)).toFloat(), pivot.y + (armLen * cos(rad)).toFloat())
-            val ux = (tip.x - pivot.x) / armLen
-            val uy = (tip.y - pivot.y) / armLen
-            val nx = -uy
-            val ny = ux
-            // S-curve: bows one way near the pivot and the other way near the headshell
-            val c1 = Offset(pivot.x + ux * armLen * 0.30f + nx * armLen * 0.075f, pivot.y + uy * armLen * 0.30f + ny * armLen * 0.075f)
-            val c2 = Offset(pivot.x + ux * armLen * 0.68f - nx * armLen * 0.075f, pivot.y + uy * armLen * 0.68f - ny * armLen * 0.075f)
-            val armPath = Path().apply {
-                moveTo(pivot.x, pivot.y)
-                cubicTo(c1.x, c1.y, c2.x, c2.y, tip.x, tip.y)
-            }
+            val shaftLen = w * 0.60f
+            val headLen = w * 0.22f
+            val deg = 14f - 14f * rest                         // 14 deg = on the record, 0 = parked straight down, outside
+            val r1 = Math.toRadians(deg.toDouble())
+            val r2 = Math.toRadians((deg + 28f).toDouble())    // the bend: the end turns towards the record centre
+            val u1 = Offset(-sin(r1).toFloat(), cos(r1).toFloat())
+            val u2 = Offset(-sin(r2).toFloat(), cos(r2).toFloat())
+            val elbow = Offset(pivot.x + u1.x * shaftLen, pivot.y + u1.y * shaftLen)
+            val tip = Offset(elbow.x + u2.x * headLen, elbow.y + u2.y * headLen)
             val lift = 1f + rest * 1.4f
-            val stroke = Stroke(width = 6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+            val sh = Offset(4.dp.toPx() * lift, 7.dp.toPx() * lift)
 
-            // shadow of the arm on the record
-            translate(4.dp.toPx() * lift, 7.dp.toPx() * lift) {
-                drawPath(armPath, Color.Black.copy(alpha = 0.30f), style = stroke)
-            }
+            // shadow on the record
+            drawLine(Color.Black.copy(alpha = 0.30f), pivot + sh, elbow + sh, 6.dp.toPx(), StrokeCap.Round)
+            drawLine(Color.Black.copy(alpha = 0.30f), elbow + sh, tip + sh, 6.dp.toPx(), StrokeCap.Round)
             // counterweight behind the pivot
-            val back = Offset(pivot.x - ux * 40.dp.toPx(), pivot.y - uy * 40.dp.toPx())
-            drawLine(Color(0xFF20232D), Offset(pivot.x - ux * 8.dp.toPx(), pivot.y - uy * 8.dp.toPx()), back, 22.dp.toPx(), StrokeCap.Round)
+            val back = Offset(pivot.x - u1.x * 40.dp.toPx(), pivot.y - u1.y * 40.dp.toPx())
+            drawLine(Color(0xFF20232D), Offset(pivot.x - u1.x * 8.dp.toPx(), pivot.y - u1.y * 8.dp.toPx()), back, 22.dp.toPx(), StrokeCap.Round)
             drawLine(
                 Color.White.copy(alpha = 0.16f),
-                Offset(pivot.x - ux * 10.dp.toPx() - uy * 5.dp.toPx(), pivot.y - uy * 10.dp.toPx() + ux * 5.dp.toPx()),
-                Offset(back.x - uy * 5.dp.toPx(), back.y + ux * 5.dp.toPx()), 3.dp.toPx(), StrokeCap.Round
+                Offset(pivot.x - u1.x * 10.dp.toPx() - u1.y * 5.dp.toPx(), pivot.y - u1.y * 10.dp.toPx() + u1.x * 5.dp.toPx()),
+                Offset(back.x - u1.y * 5.dp.toPx(), back.y + u1.x * 5.dp.toPx()), 3.dp.toPx(), StrokeCap.Round
             )
             // base
             drawCircle(Color.Black.copy(alpha = 0.40f), 28.dp.toPx(), pivot + Offset(3.dp.toPx(), 5.dp.toPx()))
@@ -443,22 +437,29 @@ private fun VinylDisc(item: MediaEntity, playing: Boolean, accent: Color, progre
                 radius = 11.dp.toPx(), center = pivot
             )
             drawCircle(Color(0xFF2B2E3A), 3.dp.toPx(), pivot)
-            // curved arm tube (metal gradient + highlight)
-            drawPath(armPath, brush = Brush.linearGradient(listOf(Color(0xFFF4F6FA), Color(0xFF8E95A6)), start = pivot, end = tip), style = stroke)
-            translate(-1.2.dp.toPx(), -1.2.dp.toPx()) {
-                drawPath(armPath, Color.White.copy(alpha = 0.45f), style = Stroke(width = 1.4.dp.toPx(), cap = StrokeCap.Round))
-            }
-            // headshell follows the end tangent of the curve
-            val tdx = tip.x - c2.x
-            val tdy = tip.y - c2.y
-            val tl = sqrt(tdx * tdx + tdy * tdy)
-            val tx = tdx / tl
-            val ty = tdy / tl
-            val shellStart = Offset(tip.x - tx * 10.dp.toPx(), tip.y - ty * 10.dp.toPx())
-            val shellEnd = Offset(tip.x + tx * 8.dp.toPx(), tip.y + ty * 8.dp.toPx())
+            // straight shaft
+            drawLine(
+                brush = Brush.linearGradient(listOf(Color(0xFFF4F6FA), Color(0xFF8E95A6)), start = pivot, end = elbow),
+                start = pivot, end = elbow, strokeWidth = 6.dp.toPx(), cap = StrokeCap.Round
+            )
+            drawLine(
+                Color.White.copy(alpha = 0.45f),
+                pivot + Offset(-1.2.dp.toPx(), -1.2.dp.toPx()), elbow + Offset(-1.2.dp.toPx(), -1.2.dp.toPx()),
+                1.4.dp.toPx(), StrokeCap.Round
+            )
+            // angled head segment + joint
+            drawLine(
+                brush = Brush.linearGradient(listOf(Color(0xFFD9DDE7), Color(0xFF8E95A6)), start = elbow, end = tip),
+                start = elbow, end = tip, strokeWidth = 5.dp.toPx(), cap = StrokeCap.Round
+            )
+            drawCircle(Color(0xFF9AA1B1), 5.dp.toPx(), elbow)
+            drawCircle(Color(0xFFE9ECF3), 2.5.dp.toPx(), elbow)
+            // headshell, cartridge and stylus follow the angled direction
+            val shellStart = Offset(tip.x - u2.x * 6.dp.toPx(), tip.y - u2.y * 6.dp.toPx())
+            val shellEnd = Offset(tip.x + u2.x * 8.dp.toPx(), tip.y + u2.y * 8.dp.toPx())
             drawLine(Color(0xFF2B2E3A), shellStart, shellEnd, 15.dp.toPx(), StrokeCap.Round)
-            drawLine(accent, tip, Offset(tip.x + tx * 11.dp.toPx(), tip.y + ty * 11.dp.toPx()), 9.dp.toPx(), StrokeCap.Round)
-            drawCircle(Color.White, 2.2.dp.toPx(), Offset(tip.x + tx * 15.dp.toPx(), tip.y + ty * 15.dp.toPx()))
+            drawLine(accent, tip, Offset(tip.x + u2.x * 11.dp.toPx(), tip.y + u2.y * 11.dp.toPx()), 9.dp.toPx(), StrokeCap.Round)
+            drawCircle(Color.White, 2.2.dp.toPx(), Offset(tip.x + u2.x * 15.dp.toPx(), tip.y + u2.y * 15.dp.toPx()))
         }
     }
 }

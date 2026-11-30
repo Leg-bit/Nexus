@@ -18,12 +18,10 @@ class LibraryViewModel @Inject constructor(private val c: AppContainer) : ViewMo
         stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), init)
 
     val music = c.repository.music.hot(emptyList())
-    val videos = c.repository.videos.hot(emptyList())
     val all = c.repository.all.hot(emptyList())
     val duplicates = c.repository.duplicates.hot(emptyList())
     val playlists = c.repository.playlists().hot(emptyList())
     val recent = c.db.history().recentAll().hot(emptyList())
-    val continueWatching = c.db.history().continueWatching().hot(emptyList())
 
     fun search(q: String): Flow<List<MediaEntity>> = c.repository.search(q)
     fun playlistMedia(id: Long) = c.repository.playlistMedia(id)

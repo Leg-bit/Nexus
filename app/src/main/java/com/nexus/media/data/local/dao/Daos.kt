@@ -12,7 +12,7 @@ abstract class MediaDao {
     @Query("SELECT * FROM media ORDER BY title COLLATE NOCASE")
     abstract fun observeAll(): Flow<List<MediaEntity>>
 
-    @Query("SELECT * FROM media WHERE title LIKE '%' || :q || '%' OR artist LIKE '%' || :q || '%' OR album LIKE '%' || :q || '%' ORDER BY title COLLATE NOCASE LIMIT 200")
+    @Query("SELECT * FROM media WHERE title LIKE '%' || :q || '%' ESCAPE '\\' OR artist LIKE '%' || :q || '%' ESCAPE '\\' OR album LIKE '%' || :q || '%' ESCAPE '\\' ORDER BY title COLLATE NOCASE LIMIT 200")
     abstract fun search(q: String): Flow<List<MediaEntity>>
 
     @Query("SELECT * FROM media WHERE (title || '|' || duration) IN (SELECT title || '|' || duration FROM media GROUP BY title, duration HAVING COUNT(*) > 1) ORDER BY title COLLATE NOCASE")

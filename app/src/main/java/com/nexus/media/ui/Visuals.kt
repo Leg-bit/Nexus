@@ -96,48 +96,6 @@ fun ArtPlaceholder(seed: String, modifier: Modifier = Modifier) {
     }
 }
 
-@Composable
-fun VideoFrameImage(item: MediaEntity, modifier: Modifier = Modifier, alpha: Float = 1f, cyan: Boolean = false) {
-    val ctx = LocalContext.current
-    AsyncImage(
-        model = ImageRequest.Builder(ctx).data(Uri.parse(item.uri)).size(400).videoFramePercent(0.1).crossfade(true).build(),
-        contentDescription = null, contentScale = ContentScale.Crop, alpha = alpha, modifier = modifier,
-        colorFilter = if (cyan) ColorFilter.tint(Color(0xFF19D3E6), BlendMode.Color) else null
-    )
-}
-
-/** Video grid tile: original thumbnail, blue accent outline with glow, no title. */
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-fun VideoTile(item: MediaEntity, modifier: Modifier = Modifier, onLongClick: () -> Unit = {}, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(24.dp)
-    val src = remember { MutableInteractionSource() }
-    val pressed by src.collectIsPressedAsState()
-    val indication = LocalIndication.current
-    val appear = remember { Animatable(0.88f) }
-    LaunchedEffect(Unit) { appear.animateTo(1f, spring(dampingRatio = 0.6f, stiffness = 300f)) }
-    val press by animateFloatAsState(if (pressed) 0.94f else 1f, spring(dampingRatio = 0.5f, stiffness = 500f), label = "tilePress")
-    Box(
-        modifier.aspectRatio(1f)
-            .graphicsLayer { val sc = appear.value * press; scaleX = sc; scaleY = sc }
-            .clip(shape)
-            .background(Color(0xFF0B1226))
-            .combinedClickable(interactionSource = src, indication = indication, onClick = onClick, onLongClick = onLongClick)
-            .border(1.5.dp, Brush.linearGradient(listOf(Color.White.copy(alpha = 0.55f), Color.White.copy(alpha = 0.06f), Color.White.copy(alpha = 0.30f))), shape)
-    ) {
-        VideoFrameImage(item, Modifier.fillMaxSize())
-        Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0x66000000)))))
-        Text(
-            fmtTime(item.duration),
-            Modifier.align(Alignment.BottomEnd).padding(10.dp)
-                .background(Color(0xCC0A1330), RoundedCornerShape(8.dp))
-                .padding(horizontal = 7.dp, vertical = 3.dp),
-            color = Color.White, style = MaterialTheme.typography.labelSmall
-        )
-    }
-}
-
-
 /** Three bouncing bars: marks the song that is playing. */
 @Composable
 fun PlayingBars(color: Color, modifier: Modifier = Modifier) {

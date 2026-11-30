@@ -140,7 +140,7 @@ class PlayerManager(
         val alive = f != null && (!f.isDone || runCatching { f.get().isConnected }.getOrDefault(false))
         if (alive) return
         f?.let { MediaController.releaseFuture(it) }
-        ctx.startService(Intent(ctx, PlaybackService::class.java))
+        runCatching { ctx.startService(Intent(ctx, PlaybackService::class.java)) }   // may be refused while the app is in the background; the controller bind below still starts the service
         val token = SessionToken(ctx, ComponentName(ctx, PlaybackService::class.java))
         controllerFuture = MediaController.Builder(ctx, token).buildAsync()
     }
@@ -284,6 +284,9 @@ class PlayerManager(
     fun setVolume(v: Float) { prefs.playerVolume = v; applyVolume() }
 
     fun setShuffle(on: Boolean) { player.shuffleModeEnabled = on; prefs.shuffle = on }
+
+    /** Sets an exact repeat mode (used by the notification buttons, so they never depend on the previous state). */
+    fun setRepeat(mode: Int) { player.repeatMode = mode; prefs.repeatMode = mode }
 
     fun cycleRepeat() {
         val n = when (player.repeatMode) {

@@ -24,7 +24,8 @@ class MediaScanner(private val ctx: Context) {
             AM.DATE_ADDED, AM.SIZE, AM.MIME_TYPE, AM.DATA, AM.IS_MUSIC
         )
         if (Build.VERSION.SDK_INT >= 30) proj.add("genre")
-        val sel = "${AM.IS_RINGTONE}=0 AND ${AM.IS_NOTIFICATION}=0 AND ${AM.IS_ALARM}=0 AND ${AM.DURATION}>1000"
+        val sel = "(${AM.IS_RINGTONE}=0 OR ${AM.IS_RINGTONE} IS NULL) AND (${AM.IS_NOTIFICATION}=0 OR ${AM.IS_NOTIFICATION} IS NULL) AND " +
+            "(${AM.IS_ALARM}=0 OR ${AM.IS_ALARM} IS NULL) AND ${AM.DURATION}>1000"
         val out = ArrayList<MediaEntity>()
         ctx.contentResolver.query(base, proj.toTypedArray(), sel, null, null)?.use { c ->
             val iId = c.getColumnIndexOrThrow(AM._ID)
@@ -116,7 +117,7 @@ class MediaScanner(private val ctx: Context) {
                     walk(f, path + "/" + (f.name ?: "?"))
                 } else {
                     val mime = f.type ?: continue
-                    if (mime.startsWith("audio/") || mime.startsWith("video/")) {
+                    if (mime.startsWith("audio/")) {
                         extract(f, mime, path)?.let { out.add(it) }
                     }
                 }
@@ -125,6 +126,10 @@ class MediaScanner(private val ctx: Context) {
         walk(root, root.name ?: "Folder")
         return out
     }
+
+    /** 64-bit id from the URI (a 32-bit hashCode collides on big libraries and distinctBy would drop files). */
+    private fun stableId(s: String): String =
+        java.security.MessageDigest.getInstance("SHA-1").digest(s.toByteArray()).take(8).joinToString("") { "%02x".format(it) }
 
     private fun extract(f: DocumentFile, mime: String, path: String): MediaEntity? {
         val r = MediaMetadataRetriever()
@@ -137,7 +142,7 @@ class MediaScanner(private val ctx: Context) {
             } else {
                 val name = (f.name ?: "Media").substringBeforeLast('.')
                 MediaEntity(
-                    id = "s_" + Integer.toHexString(f.uri.toString().hashCode()),
+                    id = "s_" + stableId(f.uri.toString()),
                     uri = f.uri.toString(),
                     title = clean(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE), name),
                     artist = if (isVideo) "" else clean(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST), "Artis tidak diketahui"),

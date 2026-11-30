@@ -37,7 +37,6 @@ import com.nexus.media.data.local.entities.MediaEntity
 import com.nexus.media.data.repository.SortSetting
 import com.nexus.media.data.repository.defaultAsc
 import com.nexus.media.di.AppContainer
-import com.nexus.media.player.video.VideoPlayerActivity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withPermit
@@ -51,17 +50,8 @@ val LocalGoTab = staticCompositionLocalOf<(Int) -> Unit> { {} }
 
 
 fun openMedia(ctx: Context, c: AppContainer, item: MediaEntity, list: List<MediaEntity>) {
-    if (item.mediaType == "video") {
-        ctx.startActivity(
-            Intent(ctx, VideoPlayerActivity::class.java)
-                .setData(Uri.parse(item.uri))
-                .putExtra("id", item.id)
-                .putExtra("title", item.title)
-        )
-    } else {
-        val audio = list.filter { it.mediaType == "audio" }
-        c.player.play(audio, audio.indexOfFirst { it.id == item.id }.coerceAtLeast(0))
-    }
+    val audio = list.filter { it.mediaType == "audio" }
+    c.player.play(audio, audio.indexOfFirst { it.id == item.id }.coerceAtLeast(0))
 }
 
 @Composable
@@ -115,6 +105,12 @@ object ArtworkCache {
         cache.get(item.uri)?.let { return@withContext it }
         if (item.uri in missing) return@withContext null
         val bmp = gate.withPermit {
+            if (item.uri.startsWith("http")) {
+                val art = item.artworkUri
+                return@withPermit if (art == null || !art.startsWith("http")) null else runCatching {
+                    java.net.URL(art).openStream().use { BitmapFactory.decodeStream(it) }
+                }.getOrNull()
+            }
             val uri = Uri.parse(item.uri)
             var b: Bitmap? = null
             if (android.os.Build.VERSION.SDK_INT >= 29 && item.uri.startsWith("content://media/")) {
@@ -154,9 +150,7 @@ fun Thumb(item: MediaEntity, modifier: Modifier = Modifier, shape: Shape = Round
         modifier.clip(shape).background(MaterialTheme.colorScheme.surfaceVariant),
         contentAlignment = Alignment.Center
     ) {
-        if (item.mediaType == "video") {
-            VideoFrameImage(item, Modifier.fillMaxSize())
-        } else {
+        run {
             val ctx = LocalContext.current
             val bmp by produceState<Bitmap?>(null, item.uri) { value = ArtworkCache.load(ctx, item) }
             val b = bmp
@@ -181,7 +175,7 @@ fun MediaRow(
     var menu by remember { mutableStateOf(false) }
     var pick by remember { mutableStateOf(false) }
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 6.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 3.dp).glass(RoundedCornerShape(18.dp), 0.6f).clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box {
@@ -199,8 +193,7 @@ fun MediaRow(
                 item.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium,
                 color = if (playing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
             )
-            val sub = if (item.mediaType == "audio") "${item.artist} • ${fmtTime(item.duration)}"
-            else "${fmtTime(item.duration)} • ${"%.1f".format(item.size / 1048576.0)} MB"
+            val sub = if (item.duration > 0) "${item.artist} • ${fmtTime(item.duration)}" else item.artist
             Text(
                 sub, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -267,33 +260,6 @@ fun PlaylistPickerDialog(item: MediaEntity, onDismiss: () -> Unit) {
         dismissButton = { TextButton(onClick = onDismiss) { Text("Batal") } }
     )
 }
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-fun VideoCard(item: MediaEntity, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val nav = LocalNav.current
-    Column(modifier.combinedClickable(onClick = onClick, onLongClick = { nav?.navigate("details/${item.id}") })) {
-        Box {
-            Thumb(item, Modifier.fillMaxWidth().aspectRatio(16 / 9f))
-            Text(
-                fmtTime(item.duration),
-                Modifier.align(Alignment.BottomEnd).padding(6.dp)
-                    .background(Color(0xAA000000), RoundedCornerShape(6.dp))
-                    .padding(horizontal = 6.dp, vertical = 2.dp),
-                color = Color.White, style = MaterialTheme.typography.labelSmall
-            )
-        }
-        Text(
-            item.title, maxLines = 2, overflow = TextOverflow.Ellipsis,
-            style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 6.dp)
-        )
-        Text(
-            if (item.width > 0) "${item.width}x${item.height} • ${"%.1f".format(item.size / 1048576.0)} MB" else "${"%.1f".format(item.size / 1048576.0)} MB",
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    }
-}
-
 
 /** Sort button with a dropdown: tap an option to sort by it, tap the selected one again to flip the direction. */
 @Composable

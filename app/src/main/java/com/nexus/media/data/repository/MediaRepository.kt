@@ -28,11 +28,10 @@ class MediaRepository(
         }
 
     val music: Flow<List<MediaEntity>> = db.media().observe("audio").visible()
-    val videos: Flow<List<MediaEntity>> = db.media().observe("video").visible()
-    val all: Flow<List<MediaEntity>> = db.media().observeAll().visible()
+    val all: Flow<List<MediaEntity>> = db.media().observeAll().map { l -> l.filter { it.mediaType == "audio" } }.visible()
     val duplicates: Flow<List<MediaEntity>> = db.media().duplicates()
     fun search(q: String): Flow<List<MediaEntity>> =
-        if (q.isBlank()) flowOf(emptyList()) else db.media().search(q.trim()).visible()
+        if (q.isBlank()) flowOf(emptyList()) else db.media().search(q.trim().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")).visible()
 
     val isScanning = MutableStateFlow(false)
 
@@ -42,7 +41,6 @@ class MediaRepository(
             try {
                 val list = ArrayList<MediaEntity>()
                 list += scanner.scanAudio()
-                list += scanner.scanVideo()
                 for (t in prefs.customFolders.value) {
                     runCatching { list += scanner.scanTree(Uri.parse(t)) }
                 }
@@ -70,7 +68,6 @@ class MediaRepository(
         }
         observer = obs
         ctx.contentResolver.registerContentObserver(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, true, obs)
-        ctx.contentResolver.registerContentObserver(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, true, obs)
     }
 
     // ---- playlists ----

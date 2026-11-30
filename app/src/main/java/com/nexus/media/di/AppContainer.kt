@@ -22,5 +22,6 @@ class AppContainer(private val app: Application) {
     val equalizer = EqualizerManager(prefs)
     val visualizer = com.nexus.media.player.audio.VisualizerManager()
     val dac = com.nexus.media.player.audio.UsbDacManager(app, prefs).also { it.start() }
+    val online = com.nexus.media.data.remote.SupabaseSongs()
     val player: PlayerManager by lazy { PlayerManager(app, db, prefs, equalizer, appScope, dac) }
 }

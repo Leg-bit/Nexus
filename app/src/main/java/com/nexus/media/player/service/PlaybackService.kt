@@ -27,8 +27,13 @@ class PlaybackService : MediaSessionService() {
     private var session: MediaSession? = null
     private lateinit var base: Player
 
-    private val cmdShuffle = SessionCommand(ACTION_SHUFFLE, Bundle.EMPTY)
-    private val cmdRepeat = SessionCommand(ACTION_REPEAT, Bundle.EMPTY)
+    // One command per TARGET state (shuffle on/off, repeat off/all/one). The button always carries the state it will set,
+    // so a press never depends on guessing the current state, and each state has its own notification PendingIntent.
+    private val cmdShuffleOn = SessionCommand(ACTION_SHUFFLE_ON, Bundle.EMPTY)
+    private val cmdShuffleOff = SessionCommand(ACTION_SHUFFLE_OFF, Bundle.EMPTY)
+    private val cmdRepeatOff = SessionCommand(ACTION_REPEAT_OFF, Bundle.EMPTY)
+    private val cmdRepeatAll = SessionCommand(ACTION_REPEAT_ALL, Bundle.EMPTY)
+    private val cmdRepeatOne = SessionCommand(ACTION_REPEAT_ONE, Bundle.EMPTY)
 
     // keep the extra notification buttons (shuffle / repeat) in sync with the player
     private val stateListener = object : Player.Listener {
@@ -42,7 +47,7 @@ class PlaybackService : MediaSessionService() {
         val shuffle = CommandButton.Builder()
             .setDisplayName(if (shuffleOn) "Acak: aktif" else "Acak")
             .setIconResId(if (shuffleOn) R.drawable.ic_shuffle_on else R.drawable.ic_shuffle)
-            .setSessionCommand(cmdShuffle)
+            .setSessionCommand(if (shuffleOn) cmdShuffleOff else cmdShuffleOn)
             .build()
         val repeat = CommandButton.Builder()
             .setDisplayName(
@@ -59,14 +64,21 @@ class PlaybackService : MediaSessionService() {
                     else -> R.drawable.ic_repeat
                 }
             )
-            .setSessionCommand(cmdRepeat)
+            .setSessionCommand(
+                when (rep) {
+                    Player.REPEAT_MODE_OFF -> cmdRepeatAll     // off -> all -> one -> off
+                    Player.REPEAT_MODE_ALL -> cmdRepeatOne
+                    else -> cmdRepeatOff
+                }
+            )
             .build()
         return ImmutableList.of(shuffle, repeat)
     }
 
     private inner class Callback : MediaSession.Callback {
         override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
-            val cmds = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon().add(cmdShuffle).add(cmdRepeat).build()
+            val cmds = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon()
+                .add(cmdShuffleOn).add(cmdShuffleOff).add(cmdRepeatOff).add(cmdRepeatAll).add(cmdRepeatOne).build()
             return MediaSession.ConnectionResult.AcceptedResultBuilder(session).setAvailableSessionCommands(cmds).build()
         }
 
@@ -74,10 +86,16 @@ class PlaybackService : MediaSessionService() {
             session: MediaSession, controller: MediaSession.ControllerInfo,
             customCommand: SessionCommand, args: Bundle
         ): ListenableFuture<SessionResult> {
+            val pm = container.player
             when (customCommand.customAction) {
-                ACTION_SHUFFLE -> container.player.setShuffle(!base.shuffleModeEnabled)
-                ACTION_REPEAT -> container.player.cycleRepeat()
+                ACTION_SHUFFLE_ON -> pm.setShuffle(true)
+                ACTION_SHUFFLE_OFF -> pm.setShuffle(false)
+                ACTION_REPEAT_OFF -> pm.setRepeat(Player.REPEAT_MODE_OFF)
+                ACTION_REPEAT_ALL -> pm.setRepeat(Player.REPEAT_MODE_ALL)
+                ACTION_REPEAT_ONE -> pm.setRepeat(Player.REPEAT_MODE_ONE)
             }
+            // refresh the buttons right away so the icon always shows the new state
+            this@PlaybackService.session?.setCustomLayout(layout())
             return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
         }
     }
@@ -139,7 +157,10 @@ class PlaybackService : MediaSessionService() {
     }
 
     private companion object {
-        const val ACTION_SHUFFLE = "com.nexus.media.SHUFFLE"
-        const val ACTION_REPEAT = "com.nexus.media.REPEAT"
+        const val ACTION_SHUFFLE_ON = "com.nexus.media.SHUFFLE_ON"
+        const val ACTION_SHUFFLE_OFF = "com.nexus.media.SHUFFLE_OFF"
+        const val ACTION_REPEAT_OFF = "com.nexus.media.REPEAT_OFF"
+        const val ACTION_REPEAT_ALL = "com.nexus.media.REPEAT_ALL"
+        const val ACTION_REPEAT_ONE = "com.nexus.media.REPEAT_ONE"
     }
 }

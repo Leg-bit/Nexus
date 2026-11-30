@@ -17,6 +17,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -29,6 +30,7 @@ fun MiniPlayer(c: AppContainer, onExpand: () -> Unit) {
     val item = st.current
     var progress by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(item?.id) {
+        if (item == null) { progress = 0f; return@LaunchedEffect }
         while (true) {
             val d = c.player.player.duration
             progress = if (d > 0) (c.player.player.currentPosition.toFloat() / d).coerceIn(0f, 1f) else 0f
@@ -40,11 +42,9 @@ fun MiniPlayer(c: AppContainer, onExpand: () -> Unit) {
         enter = slideInVertically(tween(320)) { it } + fadeIn(tween(320)),
         exit = slideOutVertically(tween(250)) { it } + fadeOut(tween(250))
     ) {
-        Surface(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)
-                .clip(RoundedCornerShape(18.dp)).clickable(onClick = onExpand),
-            color = MaterialTheme.colorScheme.surfaceVariant,
-            shape = RoundedCornerShape(18.dp)
+        Box(
+            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)
+                .glass(RoundedCornerShape(26.dp), 1.2f).clickable(onClick = onExpand)
         ) {
             Column {
                 Row(Modifier.padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -69,7 +69,7 @@ fun MiniPlayer(c: AppContainer, onExpand: () -> Unit) {
                     }
                     BounceIconButton(onClick = { c.player.next() }) { Icon(Icons.Rounded.SkipNext, "Berikutnya") }
                 }
-                LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth().height(2.dp))
+                LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp).height(2.dp), color = Color.White, trackColor = Color.White.copy(alpha = 0.15f))
             }
         }
     }

@@ -34,24 +34,22 @@ import androidx.navigation.NavHostController
 import com.nexus.media.data.local.entities.MediaEntity
 import com.nexus.media.data.repository.musicSortOptions
 import com.nexus.media.data.repository.sortMedia
-import com.nexus.media.data.repository.videoSortOptions
 import com.nexus.media.ui.*
 
 @Composable
 private fun QuickCard(icon: ImageVector, title: String, sub: String, colors: List<Color>, modifier: Modifier, onClick: () -> Unit) {
     Box(
-        modifier.clip(RoundedCornerShape(22.dp))
-            .background(Brush.linearGradient(colors))
+        modifier.glass(RoundedCornerShape(24.dp), 1f, colors.first())
             .clickable(onClick = onClick)
             .padding(16.dp)
     ) {
         Column {
-            Box(Modifier.size(40.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.2f)), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(40.dp).glass(CircleShape, 1.4f, colors.first()), contentAlignment = Alignment.Center) {
                 Icon(icon, null, tint = Color.White)
             }
             Spacer(Modifier.height(14.dp))
             Text(title, fontWeight = FontWeight.Bold, color = Color.White)
-            Text(sub, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.8f))
+            Text(sub, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.75f))
         }
     }
 }
@@ -70,10 +68,8 @@ private fun greeting(): String {
 fun HomeScreen(vm: LibraryViewModel, nav: NavHostController) {
     val ctx = LocalContext.current
     val c = LocalContainer.current
-    val cw by vm.continueWatching.collectAsState()
     val recent by vm.recent.collectAsState()
     val music by vm.music.collectAsState()
-    val videos by vm.videos.collectAsState()
     val scanning by c.repository.isScanning.collectAsState()
     val openDrawer = LocalOpenDrawer.current
     val goTab = LocalGoTab.current
@@ -95,20 +91,12 @@ fun HomeScreen(vm: LibraryViewModel, nav: NavHostController) {
         item {
             Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    QuickCard(Icons.Rounded.Videocam, "Video", "${videos.size} file", listOf(Color(0xFF3A6BFF), Color(0xFF1B2A8F)), Modifier.weight(1f)) { goTab(1) }
-                    QuickCard(Icons.Rounded.MusicNote, "Musik", "${music.size} lagu", listOf(Color(0xFFB04CFF), Color(0xFF5A1FA8)), Modifier.weight(1f)) { goTab(2) }
+                    QuickCard(Icons.Rounded.CloudQueue, "Online", "Cari lagu lain", listOf(Color(0xFF3A6BFF), Color(0xFF1B2A8F)), Modifier.weight(1f)) { goTab(2) }
+                    QuickCard(Icons.Rounded.MusicNote, "Musik", "${music.size} lagu", listOf(Color(0xFFB04CFF), Color(0xFF5A1FA8)), Modifier.weight(1f)) { goTab(1) }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     QuickCard(Icons.Rounded.PlaylistPlay, "Playlist", "Koleksi", listOf(Color(0xFF1FC8B4), Color(0xFF0B6E7A)), Modifier.weight(1f)) { goTab(3) }
                     QuickCard(Icons.Rounded.Folder, "Folder", "Penyimpanan lokal", listOf(Color(0xFFFF7A59), Color(0xFFB03A5B)), Modifier.weight(1f)) { nav.navigate("folders") }
-                }
-            }
-        }
-        if (cw.isNotEmpty()) {
-            item { Spacer(Modifier.height(8.dp)); Section("Lanjut menonton") }
-            item {
-                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(cw, key = { it.id }) { v -> VideoTile(v, Modifier.width(150.dp)) { openMedia(ctx, c, v, cw) } }
                 }
             }
         }
@@ -124,7 +112,7 @@ fun HomeScreen(vm: LibraryViewModel, nav: NavHostController) {
                                 style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 6.dp)
                             )
                             Text(
-                                if (m.mediaType == "audio") m.artist else "Video", maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                m.artist, maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
@@ -132,44 +120,12 @@ fun HomeScreen(vm: LibraryViewModel, nav: NavHostController) {
                 }
             }
         }
-        if (music.isEmpty() && videos.isEmpty() && !scanning) {
+        if (music.isEmpty() && !scanning) {
             item {
                 EmptyState("Belum ada media yang ditemukan.") {
                     Button(onClick = { c.repository.rescan() }) { Text("Scan ulang") }
                 }
             }
-        }
-    }
-}
-
-@Composable
-fun VideoScreen(vm: LibraryViewModel, nav: NavHostController) {
-    val ctx = LocalContext.current
-    val c = LocalContainer.current
-    val rawVideos by vm.videos.collectAsState()
-    val vSort by c.prefs.videoSort.collectAsState()
-    val videos = remember(rawVideos, vSort) { sortMedia(rawVideos, vSort) }
-    LazyVerticalGrid(
-        GridCells.Fixed(2), Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 8.dp, bottom = 28.dp),
-        horizontalArrangement = Arrangement.spacedBy(22.dp), verticalArrangement = Arrangement.spacedBy(22.dp)
-    ) {
-        item(span = { GridItemSpan(maxLineSpan) }) {
-            TopBar("Video", actions = {
-                SortMenu(videoSortOptions, vSort) { c.prefs.setVideoSort(it) }
-                IconButton(onClick = { nav.navigate("search") }) { Icon(Icons.Rounded.Search, "Cari") }
-            })
-        }
-        item(span = { GridItemSpan(maxLineSpan) }) {
-            Text(
-                "${videos.size} video • urut: ${sortLabel(videoSortOptions, vSort)}",
-                Modifier.padding(start = 4.dp, bottom = 4.dp),
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        if (videos.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { EmptyState("Belum ada video.") }
-        items(videos, key = { it.id }) { v ->
-            VideoTile(v, onLongClick = { nav.navigate("details/${v.id}") }) { openMedia(ctx, c, v, videos) }
         }
     }
 }
@@ -322,7 +278,7 @@ fun PlaylistScreen(vm: LibraryViewModel, nav: NavHostController, id: Long) {
     Column(Modifier.fillMaxSize()) {
         TopBar(playlists.firstOrNull { it.id == id }?.name ?: "Playlist", onBack = { nav.popBackStack() })
         LazyColumn(Modifier.fillMaxSize()) {
-            if (items.isEmpty()) item { EmptyState("Playlist kosong. Tambahkan lewat menu ⋮ pada lagu atau video.") }
+            if (items.isEmpty()) item { EmptyState("Playlist kosong. Tambahkan lewat menu ⋮ pada lagu.") }
             itemsIndexed(items, key = { _, m -> m.id }) { _, m ->
                 MediaRow(m, onClick = { openMedia(ctx, c, m, items) }, onRemove = { vm.removeFromPlaylist(id, m.id) })
             }
@@ -402,11 +358,7 @@ fun SearchScreen(vm: LibraryViewModel, nav: NavHostController) {
     val results by remember(q) { vm.search(q) }.collectAsState(emptyList())
     Column(Modifier.fillMaxSize()) {
         TopBar("Cari", onBack = { nav.popBackStack() })
-        OutlinedTextField(
-            q, { q = it }, singleLine = true, placeholder = { Text("Judul, artis, album") },
-            leadingIcon = { Icon(Icons.Rounded.Search, null) },
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
-        )
+GlassSearchField(q, { q = it }, "Judul, artis, album")
         LazyColumn(Modifier.fillMaxSize()) {
             if (q.isNotBlank() && results.isEmpty()) item { EmptyState("Tidak ada hasil.") }
             items(results, key = { it.id }) { m -> MediaRow(m, onClick = { openMedia(ctx, c, m, results) }) }
@@ -473,14 +425,12 @@ fun DetailsScreen(nav: NavHostController, id: String) {
     val item by produceState<MediaEntity?>(null, id) { value = c.db.media().getMany(listOf(id)).firstOrNull() }
     val m = item
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        TopBar(if (m?.mediaType == "video") "Detail video" else "Detail audio", onBack = { nav.popBackStack() })
+        TopBar("Detail audio", onBack = { nav.popBackStack() })
         if (m == null) {
             EmptyState("Memuat…")
         } else {
             Thumb(
-                m, Modifier.padding(horizontal = 16.dp).fillMaxWidth().then(
-                    if (m.mediaType == "video") Modifier.aspectRatio(16 / 9f) else Modifier.height(240.dp)
-                ),
+                m, Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(240.dp),
                 RoundedCornerShape(20.dp)
             )
             Spacer(Modifier.height(8.dp))
@@ -490,8 +440,6 @@ fun DetailsScreen(nav: NavHostController, id: String) {
                 DetailRow("Artis", m.artist)
                 DetailRow("Album", m.album)
                 DetailRow("Genre", m.genre)
-            } else {
-                DetailRow("Resolusi", if (m.width > 0) "${m.width} x ${m.height}" else "")
             }
             DetailRow("Durasi", fmtTime(m.duration))
             DetailRow("Ukuran", "%.2f MB".format(m.size / 1048576.0))

@@ -28,7 +28,7 @@ import com.nexus.media.ui.*
 private fun Group(title: String, content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
         Text(title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 4.dp, bottom = 6.dp))
-        Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+        Box(Modifier.glass(RoundedCornerShape(24.dp))) {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
         }
     }
@@ -51,14 +51,12 @@ fun SettingsScreen(vm: LibraryViewModel) {
     val c = LocalContainer.current
     val scanning by c.repository.isScanning.collectAsState()
     val music by vm.music.collectAsState()
-    val videos by vm.videos.collectAsState()
     val hidden by c.prefs.hiddenFolders.collectAsState()
     val hiddenIds by c.prefs.hiddenIds.collectAsState()
     val custom by c.prefs.customFolders.collectAsState()
     val filter by c.prefs.filter.collectAsState()
     var minSec by remember(filter.minDurationSec) { mutableFloatStateOf(filter.minDurationSec.toFloat()) }
     var kw by remember(filter.excludeKeywords) { mutableStateOf(filter.excludeKeywords) }
-    var bgAudio by remember { mutableStateOf(c.prefs.videoBgAudio) }
     var online by remember { mutableStateOf(c.prefs.onlineLyrics) }
     var replayGain by remember { mutableStateOf(c.prefs.replayGain) }
     var bitPerfect by remember { mutableStateOf(c.prefs.bitPerfect) }
@@ -80,7 +78,7 @@ fun SettingsScreen(vm: LibraryViewModel) {
 
         item {
             Group("Pustaka") {
-                Text("${music.size} lagu • ${videos.size} video terindeks")
+                Text("${music.size} lagu terindeks")
                 Button(onClick = { c.repository.rescan() }, enabled = !scanning) { Text(if (scanning) "Memindai…" else "Scan ulang media") }
                 OutlinedButton(onClick = { addFolder.launch(null) }) { Text("Tambah folder (SAF)") }
             }
@@ -120,9 +118,6 @@ fun SettingsScreen(vm: LibraryViewModel) {
                     listOf("artwork" to "Cover", "vinyl" to "Vinyl", "lyrics" to "Lirik", "compact" to "Compact", "visual" to "Visual").forEach { (k, label) ->
                         FilterChip(selected = mode == k, onClick = { mode = k; c.prefs.playerMode = k }, label = { Text(label) })
                     }
-                }
-                SwitchRow("Audio latar untuk video", "Suara video lanjut saat layar dikunci atau app ditutup", bgAudio) {
-                    bgAudio = it; c.prefs.videoBgAudio = it
                 }
                 SwitchRow("ReplayGain", "Samakan kerasnya antar lagu memakai tag ReplayGain di file (hanya menurunkan, tidak menaikkan)", replayGain) {
                     replayGain = it; c.prefs.replayGain = it
@@ -181,7 +176,8 @@ fun SettingsScreen(vm: LibraryViewModel) {
                 OutlinedButton(onClick = { vm.clearHistory(); msg = "Riwayat dihapus" }) { Text("Hapus riwayat") }
                 OutlinedButton(onClick = { LyricsRepository.clearCache(ctx); com.nexus.media.player.audio.LyricsTranslator.clearCache(ctx); msg = "Cache lirik dihapus" }) { Text("Hapus cache lirik") }
                 msg?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
-                Text("NEXUS Media v0.3.0", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val ver = remember { runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: "" }
+                Text("NEXUS Media v$ver", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }

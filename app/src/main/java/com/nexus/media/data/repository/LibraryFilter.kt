@@ -8,8 +8,11 @@ data class LibraryFilter(
     val excludeKeywords: String = "elevenlabs,dubbing,/android/",
     val onlyMusic: Boolean = true
 ) {
-    fun keywords(): List<String> =
+    private val kw: List<String> by lazy {
         excludeKeywords.split(",").map { it.trim().lowercase() }.filter { it.isNotEmpty() }
+    }
+
+    fun keywords(): List<String> = kw
 
     fun passes(m: MediaEntity, hiddenFolders: Set<String>, hiddenIds: Set<String>): Boolean {
         if (m.folderPath in hiddenFolders || m.id in hiddenIds) return false
