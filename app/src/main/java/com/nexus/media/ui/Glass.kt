@@ -36,25 +36,44 @@ fun Modifier.glass(
     tint: Color = Color.White
 ): Modifier = composed {
     val dark = LocalDarkTheme.current
-    // On a light background a white glass would be invisible, so use a navy glass there.
     val ink = Color(0xFF1B2A5C)
-    val t = if (!dark && tint == Color.White) ink else tint
-    val edge = if (dark) Color.White else ink
-    val e = if (dark) 1f else 0.5f
+    val s = strength.coerceIn(0.2f, 1.6f)
+    // frosted fill: brighter at the top, fading toward the bottom (stronger in light mode so panels clearly stand out)
+    val topA = (if (dark) 0.26f else 0.58f) * s
+    val botA = (if (dark) 0.10f else 0.30f) * s
     this
         .clip(shape)
-        .background(Brush.verticalGradient(listOf(t.copy(alpha = 0.18f * strength), t.copy(alpha = 0.06f * strength))))
+        .background(Brush.verticalGradient(listOf(tint.copy(alpha = topA.coerceAtMost(0.9f)), tint.copy(alpha = botA.coerceAtMost(0.9f)))))
         .drawBehind {
+            // soft light coming from the top-left
             drawRect(
                 Brush.radialGradient(
-                    listOf(Color.White.copy(alpha = 0.16f * strength), Color.Transparent),
-                    center = Offset(size.width * 0.15f, 0f), radius = size.maxDimension * 0.8f
+                    listOf(Color.White.copy(alpha = (if (dark) 0.22f else 0.42f) * s.coerceAtMost(1.3f)), Color.Transparent),
+                    center = Offset(size.width * 0.12f, 0f), radius = size.maxDimension * 0.9f
+                )
+            )
+            // diagonal glossy sheen
+            drawRect(
+                Brush.linearGradient(
+                    0f to Color.White.copy(alpha = if (dark) 0.14f else 0.25f),
+                    0.45f to Color.Transparent,
+                    start = Offset.Zero, end = Offset(size.width, size.height)
+                )
+            )
+            // a little depth at the bottom edge
+            drawRect(
+                Brush.verticalGradient(
+                    0.55f to Color.Transparent,
+                    1f to Color.Black.copy(alpha = if (dark) 0.20f else 0.07f)
                 )
             )
         }
         .border(
-            1.dp,
-            Brush.linearGradient(listOf(edge.copy(alpha = 0.55f * e), edge.copy(alpha = 0.06f * e), edge.copy(alpha = 0.28f * e))),
+            1.2.dp,
+            Brush.linearGradient(
+                if (dark) listOf(Color.White.copy(alpha = 0.75f), Color.White.copy(alpha = 0.08f), Color.White.copy(alpha = 0.38f))
+                else listOf(Color.White.copy(alpha = 0.95f), ink.copy(alpha = 0.10f), Color.White.copy(alpha = 0.70f))
+            ),
             shape
         )
 }
@@ -65,9 +84,12 @@ fun GlassBackground(modifier: Modifier = Modifier, content: @Composable BoxScope
     val t = rememberInfiniteTransition(label = "aurora")
     val p by t.animateFloat(0f, 1f, infiniteRepeatable(tween(18000, easing = LinearEasing), RepeatMode.Reverse), label = "p")
     val dark = LocalDarkTheme.current
-    val k = if (dark) 1f else 0.4f
+    val k = if (dark) 1f else 0.85f
     Box(
-        modifier.background(if (dark) Color(0xFF050814) else Color(0xFFF3F6FF)).drawBehind {
+        modifier.background(
+            if (dark) Brush.verticalGradient(listOf(Color(0xFF0A0E26), Color(0xFF050814), Color(0xFF0C0720)))
+            else Brush.verticalGradient(listOf(Color(0xFFB7C7F2), Color(0xFFD3C9F0), Color(0xFFBFD8EE)))
+        ).drawBehind {
             val w = size.width
             val h = size.height
             fun blob(c: Color, x: Float, y: Float, r: Float) = drawCircle(

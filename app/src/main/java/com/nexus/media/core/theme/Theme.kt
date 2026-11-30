@@ -38,21 +38,21 @@ val NexusDarkColors = darkColorScheme(
 )
 
 val NexusLightColors = lightColorScheme(
-    primary = Color(0xFF1F63E0),
+    primary = Color(0xFF1F55D6),
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFD6E4FF),
+    primaryContainer = Color(0xFFC5D5F7),
     onPrimaryContainer = Color(0xFF0A1B45),
-    secondary = Color(0xFF3F6FD0),
-    background = Color(0xFFF3F6FF),
+    secondary = Color(0xFF3A5FC0),
+    background = Color(0xFFC3D0F2),
     onBackground = Color(0xFF0B1226),
-    surface = Color.White,
+    surface = Color(0xFFE4EAFA),
     onSurface = Color(0xFF0B1226),
-    surfaceVariant = Color(0xFFE3E9F7),
-    onSurfaceVariant = Color(0xFF47506B),
-    surfaceContainer = Color(0xFFEDF1FC),
-    surfaceContainerHigh = Color(0xFFE3E9F7),
-    surfaceContainerHighest = Color(0xFFD9E1F3),
-    outline = Color(0xFF7683A6)
+    surfaceVariant = Color(0xFFCFD9F2),
+    onSurfaceVariant = Color(0xFF3B4566),
+    surfaceContainer = Color(0xFFDCE3F7),
+    surfaceContainerHigh = Color(0xFFD3DCF3),
+    surfaceContainerHighest = Color(0xFFC9D4EF),
+    outline = Color(0xFF5E6B94)
 )
 
 /** Follows the phone's system setting (dark / light) unless [dark] is forced. */
