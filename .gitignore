@@ -11,3 +11,4 @@ captures/
 .kotlin/
 *.keystore
 *.jks
+nexus.jks

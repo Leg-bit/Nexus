@@ -1,0 +1,11 @@
+<resources>
+    <color name="ic_launcher_background">#0A1330</color>
+    <color name="nexus_bg">#F3F6FF</color>
+    <!-- widget (light) -->
+    <color name="widget_text">#0B1226</color>
+    <color name="widget_text_sub">#5A6485</color>
+    <color name="widget_glass_top">#E6FFFFFF</color>
+    <color name="widget_glass_bottom">#B8DCE6FF</color>
+    <color name="widget_glass_edge">#99FFFFFF</color>
+    <color name="widget_art_bg">#22000000</color>
+</resources>

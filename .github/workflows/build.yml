@@ -2,8 +2,10 @@ name: Build
 
 on:
   push:
-  pull_request:
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -19,12 +21,31 @@ jobs:
           gradle-version: 8.9
       - name: Unit tests
         run: gradle testDebugUnitTest --no-daemon
-      - name: Build debug APK
+      - name: Prepare signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then echo "KEYSTORE_BASE64 secret belum diisi - jalankan setup-signing.sh dulu"; exit 1; fi
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/nexus.jks"
+      - name: Build signed release APK
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
-        run: gradle assembleDebug --no-daemon
+          KEYSTORE_PATH: ${{ runner.temp }}/nexus.jks
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: nexus
+          KEY_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: gradle assembleRelease --no-daemon
+      - name: Name the APK
+        run: cp app/build/outputs/apk/release/*.apk Nexus.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: NexusMedia-debug
-          path: app/build/outputs/apk/debug/*.apk
+          name: Nexus
+          path: Nexus.apk
+      - name: Publish to Releases (easy download on phone)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "build-${{ github.run_number }}" Nexus.apk \
+            --title "Nexus build ${{ github.run_number }}" \
+            --notes "Signed release APK. Install over the old version - no uninstall needed."

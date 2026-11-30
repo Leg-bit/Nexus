@@ -1,4 +1,4 @@
-# NEXUS Media
+# Nexus
 
 Native Android video & music player (Kotlin + Jetpack Compose + Media3 + Room).
 Dark AMOLED, Midnight Blue + Electric Blue. Reads the real device storage (MediaStore + Storage Access Framework). No fake/hardcoded library.
@@ -50,3 +50,7 @@ DI: Hilt menyediakan `AppContainer` (singleton) yang memegang database, reposito
   SUPABASE_ANON_KEY=your-anon-key
   ```
   (GitHub Actions: add the same names as repository secrets.)
+
+### Catalogue columns
+`songs` also has `format` (flac/mp3/m4a, lowercase), `bit_depth`, `sample_rate`, `bitrate_kbps`, `genre`, `year`, `plays`.
+The Online tab shows a quality badge (e.g. "FLAC 24-bit / 96 kHz"), filters by format and pages 30 songs at a time.
