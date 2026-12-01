@@ -53,3 +53,10 @@ The Online tab shows a quality badge (e.g. "FLAC 24-bit / 96 kHz"), filters by f
 - Room: tanpa `fallbackToDestructiveMigration()` global (hanya dari v1); schema diekspor ke `app/schemas`; tambahkan Migration di `Migrations.kt` setiap naik versi.
 - Scan inkremental: `MediaDao.sync()` hanya menulis baris yang berubah dan menghapus yang hilang.
 - Sisa fitur video dihapus (`scanVideo`, `continueWatching`). `local.properties.example` disediakan; jangan bagikan `local.properties`.
+
+## v0.4
+- Favorit (♥ di pemutar / menu ⋮), daftar pintar: Paling sering diputar (play count) dan Baru ditambahkan; muncul di Beranda dan Pustaka.
+- Pencarian juga mencocokkan genre dan folder.
+- Antrian: naik/turun, kosongkan antrian. Sleep timer: opsi "Akhir lagu ini".
+- Ekspor playlist ke M3U8 (tombol bagikan di halaman playlist).
+- DB v3 dengan Migration 2->3 (favorit + play count). CI: build debug otomatis bila `KEYSTORE_BASE64` belum diisi.

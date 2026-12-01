@@ -22,6 +22,9 @@ class LibraryViewModel @Inject constructor(private val c: AppContainer) : ViewMo
     val duplicates = c.repository.duplicates.hot(emptyList())
     val playlists = c.repository.playlists().hot(emptyList())
     val recent = c.db.history().recentAll().hot(emptyList())
+    val favorites = c.db.favorites().observeMedia().hot(emptyList())
+    val mostPlayed = c.db.history().mostPlayed().hot(emptyList())
+    val newest = c.db.media().recentlyAdded().hot(emptyList())
 
     fun search(q: String): Flow<List<MediaEntity>> = c.repository.search(q)
     fun playlistMedia(id: Long) = c.repository.playlistMedia(id)

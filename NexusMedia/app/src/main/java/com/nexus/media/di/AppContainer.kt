@@ -11,7 +11,12 @@ import com.nexus.media.player.audio.EqualizerManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
 /** Manual dependency container (can be migrated to Hilt later). */
 class AppContainer(private val app: Application) {
@@ -20,6 +25,9 @@ class AppContainer(private val app: Application) {
     val db: NexusDatabase = Room.databaseBuilder(app, NexusDatabase::class.java, "nexus.db").addMigrations(*com.nexus.media.data.local.database.Migrations.ALL)
         // v1 predates migrations; any later version must ship a Migration instead of wiping user data
         .fallbackToDestructiveMigrationFrom(1).build()
+    val favoriteIds: StateFlow<Set<String>> =
+        db.favorites().observeIds().map { it.toSet() }.stateIn(appScope, SharingStarted.Eagerly, emptySet())
+    fun toggleFavorite(id: String) { appScope.launch { db.favorites().toggle(id) } }
     val scanner = MediaScanner(app)
     val repository = MediaRepository(app, db, prefs, scanner, appScope)
     val equalizer = EqualizerManager(prefs)

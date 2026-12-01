@@ -242,6 +242,7 @@ private fun MainScaffold(c: AppContainer) {
     val drawerItems = listOf(
         NavTab("folders", "Folder", Icons.Rounded.Folder),
         NavTab("library", "Playlist", Icons.Rounded.PlaylistPlay),
+        NavTab("favorites", "Favorit", Icons.Rounded.Favorite),
         NavTab("recent", "Terakhir diputar", Icons.Rounded.History),
         NavTab("duplicates", "File duplikat", Icons.Rounded.ContentCopy),
         NavTab("search", "Cari", Icons.Rounded.Search)
@@ -313,6 +314,9 @@ private fun MainScaffold(c: AppContainer) {
                         composable("search") { SearchScreen(vm, nav) }
                         composable("folders") { FoldersScreen(vm, nav) }
                         composable("recent") { RecentScreen(vm, nav) }
+                        composable("favorites") { FavoritesScreen(vm, nav) }
+                        composable("mostplayed") { MostPlayedScreen(vm, nav) }
+                        composable("newest") { NewestScreen(vm, nav) }
                         composable("duplicates") { DuplicatesScreen(vm, nav) }
                         composable("details/{id}") { DetailsScreen(nav, it.arguments!!.getString("id")!!) }
                         composable("playlist/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) {

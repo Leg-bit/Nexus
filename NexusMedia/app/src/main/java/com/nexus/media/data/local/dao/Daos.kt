@@ -12,8 +12,11 @@ abstract class MediaDao {
     @Query("SELECT * FROM media ORDER BY title COLLATE NOCASE")
     abstract fun observeAll(): Flow<List<MediaEntity>>
 
-    @Query("SELECT * FROM media WHERE title LIKE '%' || :q || '%' ESCAPE '\\' OR artist LIKE '%' || :q || '%' ESCAPE '\\' OR album LIKE '%' || :q || '%' ESCAPE '\\' ORDER BY title COLLATE NOCASE LIMIT 200")
+    @Query("SELECT * FROM media WHERE title LIKE '%' || :q || '%' ESCAPE '\\' OR artist LIKE '%' || :q || '%' ESCAPE '\\' OR album LIKE '%' || :q || '%' ESCAPE '\\' OR genre LIKE '%' || :q || '%' ESCAPE '\\' OR folderPath LIKE '%' || :q || '%' ESCAPE '\\' ORDER BY title COLLATE NOCASE LIMIT 200")
     abstract fun search(q: String): Flow<List<MediaEntity>>
+
+    @Query("SELECT * FROM media WHERE mediaType = 'audio' ORDER BY dateAdded DESC LIMIT 50")
+    abstract fun recentlyAdded(): Flow<List<MediaEntity>>
 
     @Query("SELECT * FROM media WHERE (title || '|' || duration) IN (SELECT title || '|' || duration FROM media GROUP BY title, duration HAVING COUNT(*) > 1) ORDER BY title COLLATE NOCASE")
     abstract fun duplicates(): Flow<List<MediaEntity>>
@@ -85,16 +88,51 @@ interface PlaylistDao {
 }
 
 @Dao
-interface HistoryDao {
+abstract class HistoryDao {
     @Query("SELECT m.* FROM media m INNER JOIN history h ON m.id = h.mediaId ORDER BY h.lastPlayed DESC LIMIT 40")
-    fun recentAll(): Flow<List<MediaEntity>>
+    abstract fun recentAll(): Flow<List<MediaEntity>>
+
+    @Query("SELECT m.* FROM media m INNER JOIN history h ON m.id = h.mediaId WHERE h.playCount > 0 ORDER BY h.playCount DESC, h.lastPlayed DESC LIMIT 50")
+    abstract fun mostPlayed(): Flow<List<MediaEntity>>
 
     @Query("SELECT playbackPosition FROM history WHERE mediaId = :id")
-    suspend fun position(id: String): Long?
+    abstract suspend fun position(id: String): Long?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsert(h: PlaybackHistoryEntity)
+    abstract suspend fun upsert(h: PlaybackHistoryEntity)
+
+    @Query("UPDATE history SET lastPlayed = :t, playbackPosition = 0, playCount = playCount + 1 WHERE mediaId = :id")
+    abstract suspend fun bump(id: String, t: Long): Int
+
+    /** Count one play: increments an existing row (keeps playCount) or creates it. */
+    @Transaction
+    open suspend fun record(id: String, t: Long) {
+        if (bump(id, t) == 0) upsert(PlaybackHistoryEntity(mediaId = id, playbackPosition = 0, lastPlayed = t, playCount = 1))
+    }
 
     @Query("DELETE FROM history")
-    suspend fun clear()
+    abstract suspend fun clear()
+}
+
+@Dao
+abstract class FavoriteDao {
+    @Query("SELECT m.* FROM media m INNER JOIN favorites f ON m.id = f.mediaId ORDER BY f.addedAt DESC")
+    abstract fun observeMedia(): Flow<List<MediaEntity>>
+
+    @Query("SELECT mediaId FROM favorites")
+    abstract fun observeIds(): Flow<List<String>>
+
+    @Query("SELECT COUNT(*) FROM favorites WHERE mediaId = :id")
+    abstract suspend fun count(id: String): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    abstract suspend fun add(f: FavoriteEntity)
+
+    @Query("DELETE FROM favorites WHERE mediaId = :id")
+    abstract suspend fun remove(id: String)
+
+    @Transaction
+    open suspend fun toggle(id: String) {
+        if (count(id) > 0) remove(id) else add(FavoriteEntity(id, System.currentTimeMillis()))
+    }
 }

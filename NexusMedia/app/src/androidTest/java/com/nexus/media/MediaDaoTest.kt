@@ -50,4 +50,23 @@ class MediaDaoTest {
         val ids = db.media().observeAll().first().associate { it.id to it.title }
         assertEquals(mapOf("a_1" to "One Renamed", "a_3" to "Three"), ids)
     }
+
+    @Test fun favoriteToggleAddsAndRemoves() = runBlocking<Unit> {
+        db.media().replaceAll(listOf(m("a_1", "One")))
+        db.favorites().toggle("a_1")
+        assertEquals(listOf("a_1"), db.favorites().observeMedia().first().map { it.id })
+        db.favorites().toggle("a_1")
+        assertEquals(0, db.favorites().observeMedia().first().size)
+    }
+
+    @Test fun playCountAccumulatesForMostPlayed() = runBlocking<Unit> {
+        db.media().replaceAll(listOf(m("a_1", "One"), m("a_2", "Two")))
+        db.history().record("a_1", 1); db.history().record("a_2", 2); db.history().record("a_2", 3)
+        assertEquals(listOf("a_2", "a_1"), db.history().mostPlayed().first().map { it.id })
+    }
+
+    @Test fun searchMatchesFolder() = runBlocking<Unit> {
+        db.media().replaceAll(listOf(m("a_1", "One")))
+        assertEquals(1, db.media().search("Music").first().size)
+    }
 }

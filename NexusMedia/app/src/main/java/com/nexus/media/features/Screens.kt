@@ -120,6 +120,8 @@ fun HomeScreen(vm: LibraryViewModel, nav: NavHostController) {
                 }
             }
         }
+        item { SmartRow("Baru ditambahkan", vm.newest.collectAsState().value) }
+        item { SmartRow("Paling sering diputar", vm.mostPlayed.collectAsState().value) }
         if (music.isEmpty() && !scanning) {
             item {
                 EmptyState("Belum ada media yang ditemukan.") {
@@ -223,6 +225,9 @@ fun LibraryScreen(vm: LibraryViewModel, nav: NavHostController) {
     var name by remember { mutableStateOf("") }
     LazyColumn(Modifier.fillMaxSize()) {
         item { TopBar("Pustaka") }
+        item { LinkRow(Icons.Rounded.Favorite, "Favorit") { nav.navigate("favorites") } }
+        item { LinkRow(Icons.Rounded.TrendingUp, "Paling sering diputar") { nav.navigate("mostplayed") } }
+        item { LinkRow(Icons.Rounded.NewReleases, "Baru ditambahkan") { nav.navigate("newest") } }
         item { LinkRow(Icons.Rounded.Folder, "Folder") { nav.navigate("folders") } }
         item { LinkRow(Icons.Rounded.History, "Terakhir diputar") { nav.navigate("recent") } }
         item { LinkRow(Icons.Rounded.ContentCopy, "File duplikat") { nav.navigate("duplicates") } }
@@ -276,7 +281,16 @@ fun PlaylistScreen(vm: LibraryViewModel, nav: NavHostController, id: Long) {
     val items by remember(id) { vm.playlistMedia(id) }.collectAsState(emptyList())
     val playlists by vm.playlists.collectAsState()
     Column(Modifier.fillMaxSize()) {
-        TopBar(playlists.firstOrNull { it.id == id }?.name ?: "Playlist", onBack = { nav.popBackStack() })
+        val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("audio/x-mpegurl")) { uri ->
+            if (uri != null) runCatching {
+                ctx.contentResolver.openOutputStream(uri)?.use { it.write(com.nexus.media.data.repository.M3u.export(items).toByteArray()) }
+            }
+        }
+        TopBar(playlists.firstOrNull { it.id == id }?.name ?: "Playlist", onBack = { nav.popBackStack() }, actions = {
+            if (items.isNotEmpty()) IconButton(onClick = {
+                export.launch((playlists.firstOrNull { it.id == id }?.name ?: "playlist") + ".m3u8")
+            }) { Icon(Icons.Rounded.Share, "Ekspor M3U") }
+        })
         LazyColumn(Modifier.fillMaxSize()) {
             if (items.isEmpty()) item { EmptyState("Playlist kosong. Tambahkan lewat menu ⋮ pada lagu.") }
             itemsIndexed(items, key = { _, m -> m.id }) { _, m ->
@@ -358,7 +372,7 @@ fun SearchScreen(vm: LibraryViewModel, nav: NavHostController) {
     val results by remember(q) { vm.search(q) }.collectAsState(emptyList())
     Column(Modifier.fillMaxSize()) {
         TopBar("Cari", onBack = { nav.popBackStack() })
-GlassSearchField(q, { q = it }, "Judul, artis, album")
+GlassSearchField(q, { q = it }, "Judul, artis, album, genre, folder")
         LazyColumn(Modifier.fillMaxSize()) {
             if (q.isNotBlank() && results.isEmpty()) item { EmptyState("Tidak ada hasil.") }
             items(results, key = { it.id }) { m -> MediaRow(m, onClick = { openMedia(ctx, c, m, results) }) }
@@ -450,3 +464,45 @@ fun DetailsScreen(nav: NavHostController, id: String) {
         }
     }
 }
+
+@Composable
+private fun SmartRow(title: String, list: List<MediaEntity>) {
+    if (list.isEmpty()) return
+    val ctx = LocalContext.current
+    val c = LocalContainer.current
+    Spacer(Modifier.height(8.dp)); Section(title)
+    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        items(list.take(12), key = { it.id }) { m ->
+            Column(Modifier.width(120.dp).clickable { openMedia(ctx, c, m, list) }) {
+                Thumb(m, Modifier.size(120.dp), RoundedCornerShape(22.dp))
+                Text(m.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 6.dp))
+                Text(m.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SongListScreen(nav: NavHostController, title: String, empty: String, list: List<MediaEntity>) {
+    val ctx = LocalContext.current
+    val c = LocalContainer.current
+    Column(Modifier.fillMaxSize()) {
+        TopBar(title, onBack = { nav.popBackStack() })
+        LazyColumn(Modifier.fillMaxSize()) {
+            if (list.isEmpty()) item { EmptyState(empty) }
+            items(list, key = { it.id }) { m -> MediaRow(m, onClick = { openMedia(ctx, c, m, list) }) }
+        }
+    }
+}
+
+@Composable
+fun FavoritesScreen(vm: LibraryViewModel, nav: NavHostController) =
+    SongListScreen(nav, "Favorit", "Belum ada favorit. Ketuk ♥ di pemutar atau menu ⋮.", vm.favorites.collectAsState().value)
+
+@Composable
+fun MostPlayedScreen(vm: LibraryViewModel, nav: NavHostController) =
+    SongListScreen(nav, "Paling sering diputar", "Belum ada data pemutaran.", vm.mostPlayed.collectAsState().value)
+
+@Composable
+fun NewestScreen(vm: LibraryViewModel, nav: NavHostController) =
+    SongListScreen(nav, "Baru ditambahkan", "Belum ada lagu.", vm.newest.collectAsState().value)

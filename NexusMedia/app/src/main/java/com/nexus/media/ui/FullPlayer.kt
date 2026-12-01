@@ -107,6 +107,7 @@ private fun FullPlayerContent(c: AppContainer, onClose: () -> Unit) {
     val ctx = LocalContext.current
     val st by c.player.state.collectAsState()
     val sleepEnds by c.player.sleepEndsAt.collectAsState()
+    val sleepEot by c.player.sleepEndOfTrack.collectAsState()
     val item = st.current
     var mode by remember { mutableStateOf(c.prefs.playerMode) }
     var sheet by remember { mutableStateOf<String?>(null) }
@@ -246,8 +247,13 @@ private fun FullPlayerContent(c: AppContainer, onClose: () -> Unit) {
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                         BounceIconButton(onClick = { sheet = "queue" }) { Icon(Icons.Rounded.QueueMusic, "Antrian", tint = Color.White) }
+                        val favIds by c.favoriteIds.collectAsState()
+                        val isFav = st.current?.id?.let { it in favIds } == true
+                        BounceIconButton(onClick = { st.current?.let { c.toggleFavorite(it.id) } }) {
+                            Icon(if (isFav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, "Favorit", tint = if (isFav) accent else Color.White)
+                        }
                         BounceIconButton(onClick = { sheet = "sleep" }) {
-                            Icon(Icons.Rounded.Bedtime, "Sleep timer", tint = if (sleepEnds != null) accent else Color.White)
+                            Icon(Icons.Rounded.Bedtime, "Sleep timer", tint = if (sleepEnds != null || sleepEot) accent else Color.White)
                         }
                         BounceIconButton(onClick = { sheet = "eq" }) { Icon(Icons.Rounded.Equalizer, "Equalizer", tint = Color.White) }
                     }
@@ -259,7 +265,10 @@ private fun FullPlayerContent(c: AppContainer, onClose: () -> Unit) {
 
     when (sheet) {
         "queue" -> GlassSheet(onDismiss = { sheet = null }) {
-            Text("Antrian (${st.queue.size})", Modifier.padding(horizontal = 20.dp, vertical = 8.dp), style = MaterialTheme.typography.titleMedium)
+            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Antrian (${st.queue.size})", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                if (st.queue.size > 1) TextButton(onClick = { c.player.clearQueue() }) { Text("Kosongkan") }
+            }
             val ls = rememberLazyListState(initialFirstVisibleItemIndex = st.currentIndex.coerceAtLeast(0))
             LazyColumn(Modifier.heightIn(max = 480.dp), state = ls) {
                 itemsIndexed(st.queue) { i, m ->
@@ -268,6 +277,8 @@ private fun FullPlayerContent(c: AppContainer, onClose: () -> Unit) {
                             Text(m.title, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (i == st.currentIndex) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
                             Text(m.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
+                        IconButton(enabled = i > 0, onClick = { c.player.moveInQueue(i, i - 1) }) { Icon(Icons.Rounded.KeyboardArrowUp, "Naik") }
+                        IconButton(enabled = i < st.queue.lastIndex, onClick = { c.player.moveInQueue(i, i + 1) }) { Icon(Icons.Rounded.KeyboardArrowDown, "Turun") }
                         IconButton(onClick = { c.player.removeAt(i) }) { Icon(Icons.Rounded.Close, "Hapus") }
                     }
                 }
@@ -279,13 +290,14 @@ private fun FullPlayerContent(c: AppContainer, onClose: () -> Unit) {
             title = { Text("Sleep timer") },
             text = {
                 Column {
+                    Text("Akhir lagu ini", Modifier.fillMaxWidth().clickable { c.player.startSleepAtTrackEnd(); sheet = null }.padding(vertical = 12.dp))
                     listOf(15, 30, 45, 60, 90).forEach { m ->
                         Text("$m menit", Modifier.fillMaxWidth().clickable { c.player.startSleepTimer(m); sheet = null }.padding(vertical = 12.dp))
                     }
                 }
             },
             confirmButton = {
-                if (sleepEnds != null) TextButton(onClick = { c.player.cancelSleepTimer(); sheet = null }) { Text("Matikan timer") }
+                if (sleepEnds != null || sleepEot) TextButton(onClick = { c.player.cancelSleepTimer(); sheet = null }) { Text("Matikan timer") }
             },
             dismissButton = { TextButton(onClick = { sheet = null }) { Text("Tutup") } }
         )

@@ -209,6 +209,11 @@ fun MediaRow(
                     DropdownMenuItem(text = { Text("Putar berikutnya") }, onClick = { c.player.playNext(item); menu = false })
                     DropdownMenuItem(text = { Text("Tambah ke antrian") }, onClick = { c.player.addToQueue(item); menu = false })
                 }
+                val isFav = item.id in c.favoriteIds.collectAsState().value
+                DropdownMenuItem(
+                    text = { Text(if (isFav) "Hapus dari favorit" else "Tambah ke favorit") },
+                    onClick = { c.toggleFavorite(item.id); menu = false }
+                )
                 DropdownMenuItem(text = { Text("Sembunyikan dari pustaka") }, onClick = { c.prefs.setHiddenId(item.id, true); menu = false })
                 DropdownMenuItem(text = { Text("Detail") }, onClick = { menu = false; nav?.navigate("details/${item.id}") })
                 DropdownMenuItem(text = { Text("Tambah ke playlist") }, onClick = { menu = false; pick = true })

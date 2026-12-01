@@ -65,6 +65,8 @@ class PlayerManager(
 
     private val _sleepEndsAt = MutableStateFlow<Long?>(null)
     val sleepEndsAt: StateFlow<Long?> = _sleepEndsAt.asStateFlow()
+    private val _sleepEndOfTrack = MutableStateFlow(false)
+    val sleepEndOfTrack: StateFlow<Boolean> = _sleepEndOfTrack.asStateFlow()
     private var sleepJob: Job? = null
     private var headroom = 1f
     private var rgFactor = 1f
@@ -87,7 +89,7 @@ class PlayerManager(
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 mediaItem?.mediaId?.let { id ->
                     scope.launch {
-                        db.history().upsert(PlaybackHistoryEntity(mediaId = id, playbackPosition = 0, lastPlayed = System.currentTimeMillis()))
+                        db.history().record(id, System.currentTimeMillis())
                     }
                 }
                 saveQueueState()
@@ -102,6 +104,12 @@ class PlayerManager(
                 applyBitPerfect()
             }
 
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM && _sleepEndOfTrack.value) {
+                    _sleepEndOfTrack.value = false
+                    player.pauseAtEndOfMediaItems = false
+                }
+            }
             override fun onIsPlayingChanged(isPlaying: Boolean) { if (!isPlaying) saveQueueState() }
         })
         eq.attach(player.audioSessionId)
@@ -234,6 +242,24 @@ class PlayerManager(
         publish()
     }
 
+    fun moveInQueue(from: Int, to: Int) {
+        if (from !in queueItems.indices || to !in queueItems.indices || from == to) return
+        queueItems = queueItems.toMutableList().apply { add(to, removeAt(from)) }
+        player.moveMediaItem(from, to)
+        publish()
+    }
+
+    /** Remove everything except the track that is playing. */
+    fun clearQueue() {
+        val cur = player.currentMediaItemIndex
+        if (cur !in queueItems.indices) return
+        val keep = queueItems[cur]
+        player.removeMediaItems(cur + 1, player.mediaItemCount)
+        if (cur > 0) player.removeMediaItems(0, cur)
+        queueItems = listOf(keep)
+        publish()
+    }
+
     fun jumpTo(i: Int) { player.seekTo(i, 0L); player.play() }
 
     fun toggle() {
@@ -355,7 +381,7 @@ class PlayerManager(
     }
 
     fun startSleepTimer(minutes: Int) {
-        sleepJob?.cancel()
+        cancelSleepTimer()
         val ms = minutes * 60_000L
         _sleepEndsAt.value = System.currentTimeMillis() + ms
         sleepJob = scope.launch {
@@ -365,7 +391,18 @@ class PlayerManager(
         }
     }
 
-    fun cancelSleepTimer() { sleepJob?.cancel(); _sleepEndsAt.value = null }
+    /** Pause when the current track finishes. */
+    fun startSleepAtTrackEnd() {
+        cancelSleepTimer()
+        _sleepEndOfTrack.value = true
+        player.pauseAtEndOfMediaItems = true
+    }
+
+    fun cancelSleepTimer() {
+        sleepJob?.cancel(); _sleepEndsAt.value = null
+        _sleepEndOfTrack.value = false
+        player.pauseAtEndOfMediaItems = false
+    }
 
     /** Playback restoration: reload the last queue (paused) after the app restarts. */
     suspend fun restore() {
