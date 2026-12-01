@@ -1,0 +1,9 @@
+<resources>
+    <!-- Light theme (used when the phone is in light mode) -->
+    <style name="Theme.NexusMedia" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/nexus_bg</item>
+        <item name="android:statusBarColor">@color/nexus_bg</item>
+        <item name="android:navigationBarColor">@android:color/black</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+</resources>

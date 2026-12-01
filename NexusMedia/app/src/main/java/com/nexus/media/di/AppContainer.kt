@@ -1,0 +1,32 @@
+package com.nexus.media.di
+
+import android.app.Application
+import androidx.room.Room
+import com.nexus.media.data.local.database.NexusDatabase
+import com.nexus.media.data.preferences.UserPreferences
+import com.nexus.media.data.repository.MediaRepository
+import com.nexus.media.media.scanner.MediaScanner
+import com.nexus.media.player.PlayerManager
+import com.nexus.media.player.audio.EqualizerManager
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
+
+/** Manual dependency container (can be migrated to Hilt later). */
+class AppContainer(private val app: Application) {
+    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    val prefs = UserPreferences(app)
+    val db: NexusDatabase = Room.databaseBuilder(app, NexusDatabase::class.java, "nexus.db").addMigrations(*com.nexus.media.data.local.database.Migrations.ALL)
+        // v1 predates migrations; any later version must ship a Migration instead of wiping user data
+        .fallbackToDestructiveMigrationFrom(1).build()
+    val scanner = MediaScanner(app)
+    val repository = MediaRepository(app, db, prefs, scanner, appScope)
+    val equalizer = EqualizerManager(prefs)
+    val visualizer = com.nexus.media.player.audio.VisualizerManager()
+    val dac = com.nexus.media.player.audio.UsbDacManager(app, prefs).also { it.start() }
+    val online = com.nexus.media.data.remote.SupabaseSongs()
+    val player: PlayerManager by lazy {
+        PlayerManager(app, db, prefs, equalizer, appScope, dac).also { pm -> pm.library = { repository.music.first() } }
+    }
+}

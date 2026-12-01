@@ -1,0 +1,9 @@
+<resources>
+    <!-- widget (dark) -->
+    <color name="widget_text">#FFFFFF</color>
+    <color name="widget_text_sub">#B3FFFFFF</color>
+    <color name="widget_glass_top">#D92B2450</color>
+    <color name="widget_glass_bottom">#CC101A3A</color>
+    <color name="widget_glass_edge">#55FFFFFF</color>
+    <color name="widget_art_bg">#33FFFFFF</color>
+</resources>
