@@ -129,11 +129,11 @@ private fun FullPlayerContent(c: AppContainer, onClose: () -> Unit) {
     val target = remember(bmp) { bmp?.let { dominantColor(it) } ?: ElectricBlue }
     val accent by animateColorAsState(target, tween(700), label = "accent")
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(mode) {
         while (true) {
             if (!seeking) pos = c.player.player.currentPosition
             dur = c.player.player.duration.coerceAtLeast(0L)
-            delay(300)
+            delay(if (mode == "lyrics") 50L else 300L)   // fine-grained clock only where lyrics need it
         }
     }
 
@@ -192,21 +192,25 @@ private fun FullPlayerContent(c: AppContainer, onClose: () -> Unit) {
                             val halfSide = minOf((maxWidth - 14.dp) / 2, maxHeight - 64.dp).coerceAtLeast(80.dp)
                             when (mode) {
                                 "vinyl" -> VinylDisc(track, st.isPlaying, accent, if (dur > 0) pos.toFloat() / dur else 0f, s)
-                                "lyrics" -> Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                                        CoverArt(track, st.isPlaying, accent, halfSide / 0.92f)
-                                        Spacer(Modifier.height(14.dp))
-                                        TranslateControl(c, accent)
-                                        var off by remember(track.id) { mutableStateOf(c.prefs.lyricsOffset(track.id)) }
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            TextButton(onClick = { off -= 250; c.prefs.setLyricsOffset(track.id, off) }) { Text("−", color = Color.White) }
-                                            Text("Lirik ${"%+.2f".format(off / 1000f)}s", color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.bodySmall)
-                                            TextButton(onClick = { off += 250; c.prefs.setLyricsOffset(track.id, off) }) { Text("+", color = Color.White) }
+                                "lyrics" -> {
+                                    var off by remember(track.id) { mutableStateOf(c.prefs.lyricsOffset(track.id)) }
+                                    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                                            CoverArt(track, st.isPlaying, accent, halfSide / 0.92f)
+                                            Spacer(Modifier.height(14.dp))
+                                            TranslateControl(c, accent)
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                TextButton(onClick = { off -= 100; c.prefs.setLyricsOffset(track.id, off) }) { Text("Tunda", color = Color.White) }
+                                                Text("${"%+.1f".format(off / 1000f)}s", color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.bodySmall)
+                                                TextButton(onClick = { off += 100; c.prefs.setLyricsOffset(track.id, off) }) { Text("Majukan", color = Color.White) }
+                                            }
+                                            if (off != 0L) TextButton(onClick = { off = 0L; c.prefs.setLyricsOffset(track.id, 0L) }) { Text("Reset sinkron", color = accent) }
                                         }
+                                        LyricsView(
+                                            track, pos + off, c, accent, Modifier.weight(1f).fillMaxHeight(),
+                                            onSync = { t -> off = t - c.player.player.currentPosition; c.prefs.setLyricsOffset(track.id, off) }
+                                        )
                                     }
-                                    var offMs by remember(track.id) { mutableStateOf(c.prefs.lyricsOffset(track.id)) }
-                                    offMs = c.prefs.lyricsOffset(track.id)
-                                    LyricsView(track, pos + offMs, c, accent, Modifier.weight(1f).fillMaxHeight())
                                 }
                                 "compact" -> CompactView(st, c, accent, Modifier.fillMaxSize())
                                 "visual" -> VisualizerView(c, accent, Modifier.fillMaxSize())
@@ -570,7 +574,7 @@ private fun CompactView(st: PlayerUiState, c: AppContainer, accent: Color, modif
     }
 }
 
-private data class LyricsUi(val loading: Boolean, val lines: List<LyricLine>, val estimated: Boolean = false)
+private data class LyricsUi(val loading: Boolean, val lines: List<LyricLine>, val estimated: Boolean = false, val diffSec: Double? = null)
 
 /** Falling snow tinted with the song's accent colour (lyrics background). */
 private class Flake(val x: Float, val speed: Float, val size: Float, val phase: Float, val sway: Float, val alpha: Float, val y0: Float)
@@ -610,7 +614,7 @@ private fun SnowFall(accent: Color, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun LyricsView(item: MediaEntity, posMs: Long, c: AppContainer, accent: Color, modifier: Modifier) {
+private fun LyricsView(item: MediaEntity, posMs: Long, c: AppContainer, accent: Color, modifier: Modifier, onSync: (Long) -> Unit = {}) {
     val ctx = LocalContext.current
     var uriStr by remember(item.id) { mutableStateOf(c.prefs.lyricsUri(item.id)) }
     var retry by remember(item.id) { mutableIntStateOf(0) }
@@ -624,6 +628,7 @@ private fun LyricsView(item: MediaEntity, posMs: Long, c: AppContainer, accent: 
     val ui by produceState(LyricsUi(true, emptyList()), uriStr, item.id, retry) {
         val saved = uriStr
         value = LyricsUi(true, emptyList())
+        var lyricDur: Double? = null
         val parsed = withContext(Dispatchers.IO) {
             // order: picked file -> <lagu>.lrc beside the audio -> online (LRCLIB)
             var raw: String? = if (saved != null) {
@@ -631,10 +636,11 @@ private fun LyricsView(item: MediaEntity, posMs: Long, c: AppContainer, accent: 
             } else null
             if (raw == null) raw = loadSidecarLyrics(ctx, Uri.parse(item.uri))
             if (raw == null && c.prefs.onlineLyrics) raw = LyricsRepository.online(ctx, item, force = retry > 0)
+            lyricDur = raw?.let { Regex("\\[x-dur:([0-9.]+)\\]").find(it)?.groupValues?.get(1)?.toDoubleOrNull() }
             if (raw == null) emptyList() else parseLyrics(raw)
         }
         val plainOnly = parsed.isNotEmpty() && parsed.first().timeMs < 0
-        value = LyricsUi(false, if (plainOnly) estimateTimings(parsed, item.duration) else parsed, plainOnly)
+        value = LyricsUi(false, if (plainOnly) estimateTimings(parsed, item.duration) else parsed, plainOnly, lyricDur?.let { item.duration / 1000.0 - it })
     }
     val trSet by c.prefs.translate.collectAsState()
     val tr by produceState(TrResult(), ui.lines, trSet.on, trSet.target, item.id) {
@@ -661,7 +667,7 @@ private fun LyricsView(item: MediaEntity, posMs: Long, c: AppContainer, accent: 
     } else {
         val lines = tr.lines ?: ui.lines
         val synced = lines.first().timeMs >= 0
-        val cur = if (synced) lines.indexOfLast { it.timeMs <= posMs + 250 }.coerceAtLeast(0) else -1
+        val cur = if (synced) lines.indexOfLast { it.timeMs <= posMs + 60 }.coerceAtLeast(0) else -1
         val ls = rememberLazyListState()
         var viewportH by remember { mutableIntStateOf(0) }
         val density = LocalDensity.current
@@ -713,7 +719,11 @@ private fun LyricsView(item: MediaEntity, posMs: Long, c: AppContainer, accent: 
                 val parts = l.text.split("\n")
                 val rtl = isRtlText(parts[0])
                 Column(
-                    Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp)
+                    Modifier.fillMaxWidth()
+                        .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) {
+                            if (synced && !ui.estimated && l.timeMs >= 0) onSync(l.timeMs)
+                        }
+                        .padding(horizontal = 8.dp, vertical = 10.dp)
                         .graphicsLayer {
                             scaleX = scale
                             scaleY = scale
@@ -723,7 +733,7 @@ private fun LyricsView(item: MediaEntity, posMs: Long, c: AppContainer, accent: 
                 ) {
                     parts.forEachIndexed { k, line ->
                         Text(
-                            if (active && k == 0 && synced && !ui.estimated) karaoke(l, line, lines.getOrNull(i + 1)?.timeMs, posMs, tr.lines == null) else AnnotatedString(line),
+                            if (active && k == 0 && synced && !ui.estimated && tr.lines == null && l.words.isNotEmpty()) karaoke(l, line, lines.getOrNull(i + 1)?.timeMs, posMs, true) else AnnotatedString(line),
                             modifier = Modifier.fillMaxWidth(),
                             color = Color.White.copy(alpha = if (k == 0) 1f else 0.7f),
                             fontSize = if (k == 0) 21.sp else 15.sp,
@@ -754,6 +764,19 @@ private fun LyricsView(item: MediaEntity, posMs: Long, c: AppContainer, accent: 
                         Text(
                             "Lirik tanpa timestamp: waktu sorotnya diperkirakan.",
                             style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.5f),
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+                    if (!ui.estimated) {
+                        val d = ui.diffSec
+                        Text(
+                            if (d != null && kotlin.math.abs(d) > 2) "Lirik dari versi lagu yang durasinya beda ${"%.0f".format(kotlin.math.abs(d))} dtk, jadi waktunya bisa meleset." else "",
+                            style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.5f),
+                            modifier = Modifier.padding(horizontal = 8.dp)
+                        )
+                        Text(
+                            "Belum pas? Ketuk baris yang SEDANG dinyanyikan untuk menyinkronkan.",
+                            style = MaterialTheme.typography.bodySmall, color = accent.copy(alpha = 0.9f),
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                         )
                     }

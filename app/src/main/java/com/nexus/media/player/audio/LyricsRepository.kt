@@ -130,7 +130,7 @@ object LyricsRepository {
     }
 
     private fun result(c: Cand): Pair<String, Boolean> =
-        if (c.synced.isNotBlank()) c.synced to true else c.plain to false
+        if (c.synced.isNotBlank()) ("[x-dur:${c.durationSec}]\n" + c.synced) to true else c.plain to false
 
     private fun query(item: MediaEntity): Pair<String, Boolean>? {
         var title = cleanTitle(item.title)
