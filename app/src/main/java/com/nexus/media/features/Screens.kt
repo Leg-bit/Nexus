@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.documentfile.provider.DocumentFile
@@ -74,16 +75,16 @@ fun HomeScreen(vm: LibraryViewModel, nav: NavHostController) {
     val scanning by c.repository.isScanning.collectAsState()
     val openDrawer = LocalOpenDrawer.current
     val goTab = LocalGoTab.current
+    val openPlayer = LocalOpenPlayer.current
     val favorites by vm.favorites.collectAsState()
     val newest by vm.newest.collectAsState()
     val mostPlayed by vm.mostPlayed.collectAsState()
     val al = androidx.compose.ui.Alignment
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
         item {
-            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = al.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = al.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(greeting(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("Nexus", style = MaterialTheme.typography.headlineLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold)
+                    Text("Beranda", style = MaterialTheme.typography.headlineMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
                 }
                 IconButton(onClick = { nav.navigate("search") }) { Icon(Icons.Rounded.Search, "Cari") }
                 IconButton(onClick = openDrawer) { Icon(Icons.Rounded.Menu, "Menu") }
@@ -93,9 +94,13 @@ fun HomeScreen(vm: LibraryViewModel, nav: NavHostController) {
         val heroTrack = recent.firstOrNull() ?: music.firstOrNull()
         if (heroTrack != null) item {
             val queue = if (recent.isNotEmpty()) recent else music
+            val playHero = {
+                if (c.player.state.value.current?.id != heroTrack.id) openMedia(ctx, c, heroTrack, queue)
+                openPlayer()
+            }
             Box(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(200.dp)
-                    .clip(RoundedCornerShape(28.dp)).clickable { openMedia(ctx, c, heroTrack, queue) }
+                    .clip(RoundedCornerShape(16.dp)).clickable { playHero() }
             ) {
                 Thumb(heroTrack, Modifier.fillMaxSize(), RoundedCornerShape(0.dp))
                 Box(
@@ -106,22 +111,22 @@ fun HomeScreen(vm: LibraryViewModel, nav: NavHostController) {
                 Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.SpaceBetween) {
                     Column {
                         Text(
-                            if (recent.isNotEmpty()) "LANJUTKAN" else "MULAI DENGARKAN",
-                            style = MaterialTheme.typography.labelSmall, letterSpacing = 1.5.sp, color = Color.White.copy(alpha = 0.7f)
+                            if (recent.isNotEmpty()) "Lanjutkan" else "Mulai dengarkan",
+                            style = MaterialTheme.typography.labelLarge, color = Color.White.copy(alpha = 0.7f)
                         )
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.height(4.dp))
                         Text(
                             heroTrack.title, style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = Color.White,
+                            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, color = Color.White,
                             maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth(0.75f)
                         )
                         Text(heroTrack.artist, color = Color.White.copy(alpha = 0.75f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Button(onClick = { openMedia(ctx, c, heroTrack, queue) }) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = { playHero() }) {
                             Icon(Icons.Rounded.PlayArrow, null); Spacer(Modifier.width(4.dp)); Text("Putar")
                         }
-                        if (music.size > 1) FilledTonalButton(onClick = { openMedia(ctx, c, music.random(), music) }) {
+                        if (music.size > 1) FilledTonalButton(onClick = { openMedia(ctx, c, music.random(), music); openPlayer() }) {
                             Icon(Icons.Rounded.Shuffle, null); Spacer(Modifier.width(4.dp)); Text("Acak")
                         }
                     }
@@ -129,8 +134,8 @@ fun HomeScreen(vm: LibraryViewModel, nav: NavHostController) {
             }
         }
         item {
-            Spacer(Modifier.height(14.dp))
-            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Spacer(Modifier.height(16.dp))
+            LazyRow(Modifier.nestedScroll(NoPagerChain), contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 item { AssistChip(onClick = { nav.navigate("favorites") }, label = { Text("Favorit") }, leadingIcon = { Icon(Icons.Rounded.Favorite, null, Modifier.size(18.dp)) }) }
                 item { AssistChip(onClick = { goTab(3) }, label = { Text("Playlist") }, leadingIcon = { Icon(Icons.Rounded.PlaylistPlay, null, Modifier.size(18.dp)) }) }
                 item { AssistChip(onClick = { nav.navigate("folders") }, label = { Text("Folder") }, leadingIcon = { Icon(Icons.Rounded.Folder, null, Modifier.size(18.dp)) }) }
@@ -490,12 +495,12 @@ private fun SmartRow(title: String, list: List<MediaEntity>) {
     if (list.isEmpty()) return
     val ctx = LocalContext.current
     val c = LocalContainer.current
-    Spacer(Modifier.height(8.dp)); Section(title)
-    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+    Section(title)
+    LazyRow(Modifier.nestedScroll(NoPagerChain), contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         items(list.take(12), key = { it.id }) { m ->
             Column(Modifier.width(120.dp).clickable { openMedia(ctx, c, m, list) }) {
-                Thumb(m, Modifier.size(120.dp), RoundedCornerShape(22.dp))
-                Text(m.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 6.dp))
+                Thumb(m, Modifier.size(120.dp), RoundedCornerShape(12.dp))
+                Text(m.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp))
                 Text(m.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }

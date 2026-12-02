@@ -54,6 +54,14 @@ The Online tab shows a quality badge (e.g. "FLAC 24-bit / 96 kHz"), filters by f
 - Scan inkremental: `MediaDao.sync()` hanya menulis baris yang berubah dan menghapus yang hilang.
 - Sisa fitur video dihapus (`scanVideo`, `continueWatching`). `local.properties.example` disediakan; jangan bagikan `local.properties`.
 
+## v0.8
+- Pemutar: hanya Cover dan Lirik (Vinyl, Minimal, Compact, Visual dihapus); tombol Lirik pindah ke baris aksi pemutar; latar netral, tanpa aurora, salju, glow atau cover melayang.
+- Beranda: kartu hero langsung membuka pemutar; baris geser tidak lagi meneruskan swipe ke tab lain saat mentok.
+- Gaya mengikuti panduan unslop (tanpa sapaan, label huruf biasa, bobot maks 600, radius dan spasi kelipatan 4).
+
+## v0.7.1
+- Lirik: sapuan karaoke hanya untuk LRC enhanced (per kata); baris biasa disorot utuh. Jam lirik 50 ms, lead 60 ms. Tombol Tunda/Majukan 0,1 dtk per lagu.
+
 ## v0.7
 - Beranda baru: kartu hero "Lanjutkan" (Putar + Acak), chip pintasan, baris Terakhir/Favorit/Baru/Terbanyak seragam.
 - Pemutar baru: header rapi dengan nama album, judul rata kiri dengan tombol ♥, mode "Minimal" tanpa efek aurora, glow lebih tenang.

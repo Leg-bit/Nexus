@@ -47,6 +47,19 @@ val LocalContainer = staticCompositionLocalOf<AppContainer> { error("AppContaine
 val LocalNav = staticCompositionLocalOf<NavHostController?> { null }
 val LocalOpenDrawer = staticCompositionLocalOf<() -> Unit> { {} }
 val LocalGoTab = staticCompositionLocalOf<(Int) -> Unit> { {} }
+val LocalOpenPlayer = staticCompositionLocalOf<() -> Unit> { {} }
+
+/** Put on a horizontal list: leftover swipe at the end of the row is swallowed, so it never flips the tab pager. */
+val NoPagerChain = object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+    override fun onPostScroll(
+        consumed: androidx.compose.ui.geometry.Offset,
+        available: androidx.compose.ui.geometry.Offset,
+        source: androidx.compose.ui.input.nestedscroll.NestedScrollSource
+    ): androidx.compose.ui.geometry.Offset = androidx.compose.ui.geometry.Offset(available.x, 0f)
+
+    override suspend fun onPostFling(consumed: androidx.compose.ui.unit.Velocity, available: androidx.compose.ui.unit.Velocity): androidx.compose.ui.unit.Velocity =
+        androidx.compose.ui.unit.Velocity(available.x, 0f)
+}
 
 
 fun openMedia(ctx: Context, c: AppContainer, item: MediaEntity, list: List<MediaEntity>) {
@@ -79,9 +92,7 @@ fun TopBar(title: String, onBack: (() -> Unit)? = null, actions: @Composable Row
 
 @Composable
 fun Section(title: String) {
-    Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.width(4.dp).height(18.dp).clip(RoundedCornerShape(2.dp)).background(MaterialTheme.colorScheme.primary))
-        Spacer(Modifier.width(8.dp))
+    Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
     }
 }

@@ -113,7 +113,8 @@ private fun FullPlayerContent(c: AppContainer, onClose: () -> Unit) {
     val sleepEnds by c.player.sleepEndsAt.collectAsState()
     val sleepEot by c.player.sleepEndOfTrack.collectAsState()
     val item = st.current
-    var mode by remember { mutableStateOf(c.prefs.playerMode) }
+    var lyricsOn by remember { mutableStateOf(c.prefs.playerMode == "lyrics") }
+    val mode = if (lyricsOn) "lyrics" else "artwork"
     var sheet by remember { mutableStateOf<String?>(null) }
     var pos by remember { mutableLongStateOf(0L) }
     var dur by remember { mutableLongStateOf(0L) }
@@ -140,38 +141,18 @@ private fun FullPlayerContent(c: AppContainer, onClose: () -> Unit) {
     // Outside Scaffold/Surface the default content colour is black -> force white so every icon is visible.
     CompositionLocalProvider(LocalContentColor provides Color.White) {
         Box(
-            Modifier.fillMaxSize().background(Color(0xFF05070F))
+            Modifier.fillMaxSize().background(Color(0xFF0F0F10))
                 .pointerInput(Unit) {}
         ) {
-            if (mode == "minimal") {
-                // calm view: no animated aurora, just a soft tint of the artwork colour
-                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(accent.copy(alpha = 0.30f), Color.Transparent))))
-            } else AuroraBackdrop(accent, Modifier.fillMaxSize())
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.55f)))))
-            if (mode == "lyrics") SnowFall(accent, Modifier.fillMaxSize())
             Column(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onClose) { Icon(Icons.Rounded.KeyboardArrowDown, "Tutup", tint = Color.White, modifier = Modifier.size(32.dp)) }
                     Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("SEDANG DIPUTAR", style = MaterialTheme.typography.labelSmall, letterSpacing = 1.5.sp, color = Color.White.copy(alpha = 0.6f))
+                        Text("Sedang diputar", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.6f))
                         val albumName = item?.album?.takeIf { it.isNotBlank() && !it.startsWith("<") }
                         if (albumName != null) Text(albumName, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Color.White.copy(alpha = 0.85f))
                     }
                     Spacer(Modifier.width(48.dp))
-                }
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("artwork" to "Cover", "minimal" to "Minimal", "vinyl" to "Vinyl", "lyrics" to "Lirik", "compact" to "Compact", "visual" to "Visual").forEach { (k, label) ->
-                        FilterChip(
-                            selected = mode == k,
-                            onClick = { mode = k; c.prefs.playerMode = k },
-                            label = { Text(label) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                labelColor = Color.White.copy(alpha = 0.75f),
-                                selectedContainerColor = accent.copy(alpha = 0.45f),
-                                selectedLabelColor = Color.White
-                            )
-                        )
-                    }
                 }
                 if (item == null) {
                     Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { Text("Belum ada lagu diputar", color = Color.White) }
@@ -191,7 +172,6 @@ private fun FullPlayerContent(c: AppContainer, onClose: () -> Unit) {
                             // read the constraints here: they are not reachable from inside Row's lambda
                             val halfSide = minOf((maxWidth - 14.dp) / 2, maxHeight - 64.dp).coerceAtLeast(80.dp)
                             when (mode) {
-                                "vinyl" -> VinylDisc(track, st.isPlaying, accent, if (dur > 0) pos.toFloat() / dur else 0f, s)
                                 "lyrics" -> {
                                     var off by remember(track.id) { mutableStateOf(c.prefs.lyricsOffset(track.id)) }
                                     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -212,18 +192,15 @@ private fun FullPlayerContent(c: AppContainer, onClose: () -> Unit) {
                                         )
                                     }
                                 }
-                                "compact" -> CompactView(st, c, accent, Modifier.fillMaxSize())
-                                "visual" -> VisualizerView(c, accent, Modifier.fillMaxSize())
                                 else -> CoverArt(track, st.isPlaying, accent, s)
                             }
                         }
                     }
                     Column(
-                        Modifier.fillMaxWidth().glass(RoundedCornerShape(32.dp), 0.9f)
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        Modifier.fillMaxWidth().padding(vertical = 8.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                    if (mode != "compact") {
+                    run {
                         AnimatedContent(
                             targetState = cur,
                             modifier = Modifier.fillMaxWidth(),
@@ -233,9 +210,9 @@ private fun FullPlayerContent(c: AppContainer, onClose: () -> Unit) {
                             val favIds by c.favoriteIds.collectAsState()
                             val isFav = t.id in favIds
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f).padding(start = 8.dp)) {
-                                    Text(t.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Color.White)
-                                    Text(t.artist, color = lerp(accent, Color.White, 0.65f), fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Column(Modifier.weight(1f)) {
+                                    Text(t.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Color.White)
+                                    Text(t.artist, color = Color(0xFFA1A1A6), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                                 BounceIconButton(onClick = { c.toggleFavorite(t.id) }) {
                                     Icon(if (isFav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, "Favorit", tint = if (isFav) accent else Color.White.copy(alpha = 0.85f), modifier = Modifier.size(28.dp))
@@ -254,15 +231,15 @@ private fun FullPlayerContent(c: AppContainer, onClose: () -> Unit) {
                         }
                         BounceFilledIconButton(
                             onClick = { c.player.toggle() },
-                            containerColor = accent,
-                            modifier = Modifier.size(72.dp).glowCircle(accent, 12.dp, 0.5f)
+                            containerColor = Color(0xFFEDEDED),
+                            modifier = Modifier.size(72.dp)
                         ) {
                             AnimatedContent(
                                 targetState = st.isPlaying,
                                 transitionSpec = { (scaleIn(tween(200)) + fadeIn(tween(200))) togetherWith (scaleOut(tween(150)) + fadeOut(tween(150))) },
                                 label = "playPause"
                             ) { playing ->
-                                Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, "Putar/Jeda", tint = Color.White, modifier = Modifier.size(42.dp))
+                                Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, "Putar/Jeda", tint = Color(0xFF141415), modifier = Modifier.size(40.dp))
                             }
                         }
                         BounceIconButton(onClick = { c.player.next() }, modifier = Modifier.size(56.dp)) {
@@ -276,6 +253,9 @@ private fun FullPlayerContent(c: AppContainer, onClose: () -> Unit) {
                         }
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        BounceIconButton(onClick = { lyricsOn = !lyricsOn; c.prefs.playerMode = if (lyricsOn) "lyrics" else "artwork" }) {
+                            Icon(Icons.Rounded.Lyrics, "Lirik", tint = if (lyricsOn) accent else Color.White)
+                        }
                         BounceIconButton(onClick = { sheet = "queue" }) { Icon(Icons.Rounded.QueueMusic, "Antrian", tint = Color.White) }
                         BounceIconButton(onClick = { sheet = "sleep" }) {
                             Icon(Icons.Rounded.Bedtime, "Sleep timer", tint = if (sleepEnds != null || sleepEot) accent else Color.White)
@@ -348,270 +328,18 @@ private fun FullPlayerContent(c: AppContainer, onClose: () -> Unit) {
 
 @Composable
 private fun CoverArt(item: MediaEntity, playing: Boolean, accent: Color, size: Dp) {
-    val scale by animateFloatAsState(if (playing) 1f else 0.9f, spring(dampingRatio = 0.6f), label = "cover")
-    val shape = RoundedCornerShape(36.dp)
-    val float = androidx.compose.animation.core.rememberInfiniteTransition(label = "coverFloat")
-    val bob by float.animateFloat(
-        -7f, 7f,
-        androidx.compose.animation.core.infiniteRepeatable(
-            tween(3200, easing = FastOutSlowInEasing), androidx.compose.animation.core.RepeatMode.Reverse
-        ),
-        label = "bob"
-    )
+    val scale by animateFloatAsState(if (playing) 1f else 0.94f, tween(240), label = "cover")
+    val shape = RoundedCornerShape(16.dp)
     Box(
-        Modifier.size(size * 0.92f).graphicsLayer { scaleX = scale; scaleY = scale; translationY = if (playing) bob else 0f }
-            .glow(accent, 32.dp, 36.dp, 1f)
+        Modifier.size(size * 0.92f).graphicsLayer { scaleX = scale; scaleY = scale }
             .clip(shape)
-            .border(1.dp, Color.White.copy(alpha = 0.18f), shape)
+            .border(1.dp, Color.White.copy(alpha = 0.08f), shape)
     ) {
         Thumb(item, Modifier.fillMaxSize(), shape)
-        // soft glossy highlight across the cover
-        Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color.White.copy(alpha = 0.18f), Color.Transparent, Color.Transparent))))
-    }
-}
-
-@Composable
-private fun VinylDisc(item: MediaEntity, playing: Boolean, accent: Color, progress: Float, diameter: Dp) {
-    var angle by remember { mutableFloatStateOf(0f) }
-    var speed by remember { mutableFloatStateOf(0f) }
-    // Spins up and slows down with inertia instead of starting/stopping instantly.
-    LaunchedEffect(playing) {
-        var last = withFrameNanos { it }
-        while (playing || speed > 0.5f) {
-            val now = withFrameNanos { it }
-            val dt = (now - last) / 1_000_000_000f
-            last = now
-            val target = if (playing) 60f else 0f
-            speed += (target - speed) * (dt * 2.5f).coerceAtMost(1f)
-            angle = (angle + speed * dt) % 360f
-        }
-        speed = 0f
-    }
-    val rest by animateFloatAsState(if (playing) 0f else 1f, tween(1000), label = "rest")
-
-    Box(Modifier.size(diameter), contentAlignment = Alignment.Center) {
-        Box(Modifier.fillMaxSize(0.86f).glowCircle(accent, 34.dp, 1f))
-
-        // static drop shadow under the platter
-        Canvas(Modifier.fillMaxSize(0.95f)) {
-            val r = size.minDimension / 2
-            drawCircle(Color.Black.copy(alpha = 0.55f), r * 1.03f, center + Offset(0f, 8.dp.toPx()))
-        }
-        // platter: metal rim + strobe dots (rotates with the record)
-        Canvas(Modifier.fillMaxSize(0.95f).rotate(angle)) {
-            val r = size.minDimension / 2
-            drawCircle(
-                brush = Brush.sweepGradient(
-                    listOf(Color(0xFF3A3F4D), Color(0xFF9AA1B1), Color(0xFF3A3F4D), Color(0xFF9AA1B1), Color(0xFF3A3F4D)),
-                    center
-                ),
-                radius = r, center = center
-            )
-            drawCircle(Color(0xFF15171E), r * 0.965f, center)
-            for (k in 0 until 72) {
-                val a = k * 2f * Math.PI.toFloat() / 72f
-                val big = k % 6 == 0
-                drawCircle(
-                    Color.White.copy(alpha = if (big) 0.7f else 0.25f),
-                    if (big) 1.8.dp.toPx() else 1.dp.toPx(),
-                    Offset(center.x + cos(a) * r * 0.925f, center.y + sin(a) * r * 0.925f)
-                )
-            }
-        }
-        // the record
-        Box(Modifier.fillMaxSize(0.86f).rotate(angle), contentAlignment = Alignment.Center) {
-            Canvas(Modifier.fillMaxSize()) {
-                val r = size.minDimension / 2
-                drawCircle(Color(0xFF07070B), r, center)
-                // faint colour sheen from the artwork accent
-                drawCircle(
-                    brush = Brush.radialGradient(listOf(Color.Transparent, accent.copy(alpha = 0.10f)), center = center, radius = r),
-                    radius = r, center = center
-                )
-                var i = 0
-                var rr = r * 0.975f
-                while (rr > r * 0.37f) {
-                    val a = 0.025f + ((i * 37) % 7) * 0.007f
-                    drawCircle(Color.White.copy(alpha = a), rr, center, style = Stroke(0.7.dp.toPx()))
-                    rr -= 2.0.dp.toPx()
-                    i++
-                }
-                // gaps between tracks
-                listOf(0.50f, 0.63f, 0.76f, 0.88f).forEach {
-                    drawCircle(Color.Black.copy(alpha = 0.9f), r * it, center, style = Stroke(3.dp.toPx()))
-                    drawCircle(Color.White.copy(alpha = 0.06f), r * it + 2.dp.toPx(), center, style = Stroke(0.8.dp.toPx()))
-                }
-                drawCircle(Color.White.copy(alpha = 0.12f), r * 0.985f, center, style = Stroke(1.dp.toPx()))
-                // label
-                drawCircle(accent, r * 0.36f, center)
-                drawCircle(Color.Black.copy(alpha = 0.35f), r * 0.36f, center, style = Stroke(2.dp.toPx()))
-                drawCircle(Color.White.copy(alpha = 0.55f), r * 0.345f, center, style = Stroke(1.dp.toPx()))
-            }
-            Box(Modifier.fillMaxSize(0.58f).clip(CircleShape)) { Thumb(item, Modifier.fillMaxSize(), CircleShape) }
-            Box(
-                Modifier.size(13.dp).clip(CircleShape)
-                    .background(Brush.radialGradient(listOf(Color(0xFFEDEFF5), Color(0xFF7D8494))))
-            )
-        }
-        // fixed light reflections (they do not rotate, like real vinyl)
-        Canvas(Modifier.fillMaxSize(0.86f)) {
-            val r = size.minDimension / 2
-            drawCircle(
-                brush = Brush.sweepGradient(
-                    0f to Color.Transparent,
-                    0.07f to Color.Transparent,
-                    0.11f to Color.White.copy(alpha = 0.22f),
-                    0.15f to Color.Transparent,
-                    0.57f to Color.Transparent,
-                    0.61f to Color.White.copy(alpha = 0.15f),
-                    0.65f to Color.Transparent,
-                    1f to Color.Transparent,
-                    center = center
-                ),
-                radius = r, center = center
-            )
-            drawCircle(
-                brush = Brush.radialGradient(listOf(Color.White.copy(alpha = 0.07f), Color.Transparent), center = Offset(r * 0.55f, r * 0.45f), radius = r * 0.9f),
-                radius = r, center = center
-            )
-        }
-        // tonearm: straight shaft that bends near the end (|  then an angled head). It stays still on the record while playing
-        // and swings away when paused.
-        Canvas(Modifier.fillMaxSize()) {
-            val w = size.width
-            val h = size.height
-            val pivot = Offset(w * 0.90f, h * 0.09f)
-            val shaftLen = w * 0.60f
-            val headLen = w * 0.22f
-            val deg = 14f - 14f * rest                         // 14 deg = on the record, 0 = parked straight down, outside
-            val r1 = Math.toRadians(deg.toDouble())
-            val r2 = Math.toRadians((deg + 28f).toDouble())    // the bend: the end turns towards the record centre
-            val u1 = Offset(-sin(r1).toFloat(), cos(r1).toFloat())
-            val u2 = Offset(-sin(r2).toFloat(), cos(r2).toFloat())
-            val elbow = Offset(pivot.x + u1.x * shaftLen, pivot.y + u1.y * shaftLen)
-            val tip = Offset(elbow.x + u2.x * headLen, elbow.y + u2.y * headLen)
-            val lift = 1f + rest * 1.4f
-            val sh = Offset(4.dp.toPx() * lift, 7.dp.toPx() * lift)
-
-            // shadow on the record
-            drawLine(Color.Black.copy(alpha = 0.30f), pivot + sh, elbow + sh, 6.dp.toPx(), StrokeCap.Round)
-            drawLine(Color.Black.copy(alpha = 0.30f), elbow + sh, tip + sh, 6.dp.toPx(), StrokeCap.Round)
-            // counterweight behind the pivot
-            val back = Offset(pivot.x - u1.x * 40.dp.toPx(), pivot.y - u1.y * 40.dp.toPx())
-            drawLine(Color(0xFF20232D), Offset(pivot.x - u1.x * 8.dp.toPx(), pivot.y - u1.y * 8.dp.toPx()), back, 22.dp.toPx(), StrokeCap.Round)
-            drawLine(
-                Color.White.copy(alpha = 0.16f),
-                Offset(pivot.x - u1.x * 10.dp.toPx() - u1.y * 5.dp.toPx(), pivot.y - u1.y * 10.dp.toPx() + u1.x * 5.dp.toPx()),
-                Offset(back.x - u1.y * 5.dp.toPx(), back.y + u1.x * 5.dp.toPx()), 3.dp.toPx(), StrokeCap.Round
-            )
-            // base
-            drawCircle(Color.Black.copy(alpha = 0.40f), 28.dp.toPx(), pivot + Offset(3.dp.toPx(), 5.dp.toPx()))
-            drawCircle(
-                brush = Brush.radialGradient(listOf(Color(0xFFE9ECF3), Color(0xFF6F7686)), center = pivot, radius = 27.dp.toPx()),
-                radius = 27.dp.toPx(), center = pivot
-            )
-            drawCircle(Color(0xFF14161D), 16.dp.toPx(), pivot)
-            drawCircle(
-                brush = Brush.radialGradient(listOf(Color(0xFFF4F6FA), Color(0xFF8A91A1)), center = pivot, radius = 11.dp.toPx()),
-                radius = 11.dp.toPx(), center = pivot
-            )
-            drawCircle(Color(0xFF2B2E3A), 3.dp.toPx(), pivot)
-            // straight shaft
-            drawLine(
-                brush = Brush.linearGradient(listOf(Color(0xFFF4F6FA), Color(0xFF8E95A6)), start = pivot, end = elbow),
-                start = pivot, end = elbow, strokeWidth = 6.dp.toPx(), cap = StrokeCap.Round
-            )
-            drawLine(
-                Color.White.copy(alpha = 0.45f),
-                pivot + Offset(-1.2.dp.toPx(), -1.2.dp.toPx()), elbow + Offset(-1.2.dp.toPx(), -1.2.dp.toPx()),
-                1.4.dp.toPx(), StrokeCap.Round
-            )
-            // angled head segment + joint
-            drawLine(
-                brush = Brush.linearGradient(listOf(Color(0xFFD9DDE7), Color(0xFF8E95A6)), start = elbow, end = tip),
-                start = elbow, end = tip, strokeWidth = 5.dp.toPx(), cap = StrokeCap.Round
-            )
-            drawCircle(Color(0xFF9AA1B1), 5.dp.toPx(), elbow)
-            drawCircle(Color(0xFFE9ECF3), 2.5.dp.toPx(), elbow)
-            // headshell, cartridge and stylus follow the angled direction
-            val shellStart = Offset(tip.x - u2.x * 6.dp.toPx(), tip.y - u2.y * 6.dp.toPx())
-            val shellEnd = Offset(tip.x + u2.x * 8.dp.toPx(), tip.y + u2.y * 8.dp.toPx())
-            drawLine(Color(0xFF2B2E3A), shellStart, shellEnd, 15.dp.toPx(), StrokeCap.Round)
-            drawLine(accent, tip, Offset(tip.x + u2.x * 11.dp.toPx(), tip.y + u2.y * 11.dp.toPx()), 9.dp.toPx(), StrokeCap.Round)
-            drawCircle(Color.White, 2.2.dp.toPx(), Offset(tip.x + u2.x * 15.dp.toPx(), tip.y + u2.y * 15.dp.toPx()))
-        }
-    }
-}
-
-@Composable
-private fun CompactView(st: PlayerUiState, c: AppContainer, accent: Color, modifier: Modifier) {
-    val item = st.current ?: return
-    Column(modifier) {
-        Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Thumb(item, Modifier.size(88.dp).glow(accent, 14.dp, 18.dp, 0.9f), RoundedCornerShape(18.dp))
-            Spacer(Modifier.width(16.dp))
-            Column {
-                Text(item.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, color = Color.White)
-                Text(item.artist, color = Color.White.copy(alpha = 0.7f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        }
-        Spacer(Modifier.height(18.dp))
-        Text("Berikutnya", style = MaterialTheme.typography.labelLarge, color = Color.White.copy(alpha = 0.7f))
-        val offset = st.currentIndex + 1
-        val upcoming = st.queue.drop(offset)
-        LazyColumn(Modifier.weight(1f)) {
-            itemsIndexed(upcoming) { i, m ->
-                Row(Modifier.fillMaxWidth().clickable { c.player.jumpTo(offset + i) }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Thumb(m, Modifier.size(42.dp), RoundedCornerShape(10.dp))
-                    Spacer(Modifier.width(12.dp))
-                    Column {
-                        Text(m.title, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Color.White)
-                        Text(m.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.6f))
-                    }
-                }
-            }
-        }
     }
 }
 
 private data class LyricsUi(val loading: Boolean, val lines: List<LyricLine>, val estimated: Boolean = false, val diffSec: Double? = null)
-
-/** Falling snow tinted with the song's accent colour (lyrics background). */
-private class Flake(val x: Float, val speed: Float, val size: Float, val phase: Float, val sway: Float, val alpha: Float, val y0: Float)
-
-@Composable
-private fun SnowFall(accent: Color, modifier: Modifier = Modifier) {
-    val flakes = remember {
-        val r = java.util.Random(7)
-        List(70) {
-            Flake(
-                x = r.nextFloat(), speed = 0.04f + r.nextFloat() * 0.09f, size = 1.2f + r.nextFloat() * 3.8f,
-                phase = r.nextFloat() * 6.28f, sway = 0.01f + r.nextFloat() * 0.03f,
-                alpha = 0.25f + r.nextFloat() * 0.6f, y0 = r.nextFloat()
-            )
-        }
-    }
-    var t by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(Unit) {
-        var last = withFrameNanos { it }
-        while (true) {
-            val now = withFrameNanos { it }
-            t += (now - last) / 1_000_000_000f
-            last = now
-        }
-    }
-    val tint = remember(accent) { lerp(accent, Color.White, 0.55f) }
-    Canvas(modifier) {
-        for (f in flakes) {
-            val y = (f.y0 + t * f.speed) % 1f
-            val x = f.x + sin(t * 0.8f + f.phase) * f.sway
-            val c = Offset(x * size.width, y * size.height)
-            val r = f.size.dp.toPx()
-            drawCircle(tint.copy(alpha = f.alpha * 0.18f), r * 2.6f, c)   // soft halo
-            drawCircle(tint.copy(alpha = f.alpha), r, c)
-        }
-    }
-}
 
 @Composable
 private fun LyricsView(item: MediaEntity, posMs: Long, c: AppContainer, accent: Color, modifier: Modifier, onSync: (Long) -> Unit = {}) {
@@ -704,7 +432,7 @@ private fun LyricsView(item: MediaEntity, posMs: Long, c: AppContainer, accent: 
                 val dist = if (cur < 0) 0 else i - cur
                 val scale by animateFloatAsState(
                     if (active || !synced) 1f else 0.80f,
-                    spring(dampingRatio = 0.55f, stiffness = 260f), label = "lineScale"
+                    tween(220), label = "lineScale"
                 )
                 val alpha by animateFloatAsState(
                     when {
@@ -715,7 +443,6 @@ private fun LyricsView(item: MediaEntity, posMs: Long, c: AppContainer, accent: 
                     },
                     tween(450), label = "lineAlpha"
                 )
-                val glow by animateFloatAsState(if (active) 1f else 0f, tween(700), label = "lineGlow")
                 val parts = l.text.split("\n")
                 val rtl = isRtlText(parts[0])
                 Column(
@@ -738,9 +465,8 @@ private fun LyricsView(item: MediaEntity, posMs: Long, c: AppContainer, accent: 
                             color = Color.White.copy(alpha = if (k == 0) 1f else 0.7f),
                             fontSize = if (k == 0) 21.sp else 15.sp,
                             lineHeight = if (k == 0) 27.sp else 20.sp,
-                            fontWeight = if (k == 0) FontWeight.ExtraBold else FontWeight.Medium,
-                            textAlign = TextAlign.Start,
-                            style = TextStyle(shadow = if (k == 0) Shadow(accent.copy(alpha = 0.95f * glow), Offset.Zero, 30f * glow) else null)
+                            fontWeight = if (k == 0) FontWeight.SemiBold else FontWeight.Normal,
+                            textAlign = TextAlign.Start
                         )
                     }
                 }
@@ -787,74 +513,6 @@ private fun LyricsView(item: MediaEntity, posMs: Long, c: AppContainer, accent: 
     }
 }
 
-
-@Composable
-private fun VisualizerView(c: AppContainer, accent: Color, modifier: Modifier) {
-    // spectrum comes from the in-line DSP tap: no RECORD_AUDIO permission, also works in bit-perfect mode
-    DisposableEffect(Unit) {
-        c.player.dsp.spectrumOn = true
-        onDispose { c.player.dsp.spectrumOn = false; c.visualizer.feed(FloatArray(com.nexus.media.player.audio.VisualizerManager.BARS)) }
-    }
-    val n = com.nexus.media.player.audio.VisualizerManager.BARS
-    val sm = remember { FloatArray(n) }
-    var frame by remember { mutableIntStateOf(0) }
-    var style by remember { mutableIntStateOf(0) }   // 0 bars, 1 mirrored, 2 circular
-    LaunchedEffect(Unit) {
-        while (true) {
-            withFrameNanos { it }
-            val raw = c.visualizer.bars.value
-            for (i in 0 until n) sm[i] = maxOf(raw.getOrElse(i) { 0f }, sm[i] * 0.90f)
-            frame++
-        }
-    }
-    val top = remember(accent) { lerp(accent, Color.White, 0.6f) }
-    Canvas(modifier.clickable { style = (style + 1) % 3 }) {
-        val f = frame
-        when (style) {
-            0 -> {
-                val gap = 4.dp.toPx()
-                val bw = (size.width - gap * (n - 1)) / n
-                for (i in 0 until n) {
-                    val h = (sm[i].coerceIn(0f, 1f) * size.height * 0.9f).coerceAtLeast(4.dp.toPx())
-                    val x = i * (bw + gap)
-                    drawRoundRect(
-                        brush = Brush.verticalGradient(listOf(top, accent), startY = size.height - h, endY = size.height),
-                        topLeft = Offset(x, size.height - h), size = androidx.compose.ui.geometry.Size(bw, h),
-                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(bw / 2)
-                    )
-                }
-            }
-            1 -> {
-                val gap = 4.dp.toPx()
-                val bw = (size.width - gap * (n - 1)) / n
-                for (i in 0 until n) {
-                    val h = (sm[i].coerceIn(0f, 1f) * size.height * 0.8f).coerceAtLeast(4.dp.toPx())
-                    drawRoundRect(
-                        color = if (i % 2 == 0) top else accent,
-                        topLeft = Offset(i * (bw + gap), (size.height - h) / 2), size = androidx.compose.ui.geometry.Size(bw, h),
-                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(bw / 2)
-                    )
-                }
-            }
-            else -> {
-                val cx = size.width / 2; val cy = size.height / 2
-                val r0 = minOf(cx, cy) * 0.45f
-                val maxLen = minOf(cx, cy) * 0.5f
-                for (i in 0 until n * 2) {
-                    val v = sm[if (i < n) i else 2 * n - 1 - i].coerceIn(0f, 1f)
-                    val ang = (i.toDouble() / (n * 2)) * 2 * Math.PI - Math.PI / 2
-                    val len = 4.dp.toPx() + v * maxLen
-                    val dx = Math.cos(ang).toFloat(); val dy = Math.sin(ang).toFloat()
-                    drawLine(
-                        color = if (i % 2 == 0) top else accent, strokeWidth = 4.dp.toPx(),
-                        start = Offset(cx + dx * r0, cy + dy * r0), end = Offset(cx + dx * (r0 + len), cy + dy * (r0 + len)),
-                        cap = androidx.compose.ui.graphics.StrokeCap.Round
-                    )
-                }
-            }
-        }
-    }
-}
 
 /** Karaoke fill: per word when the file has enhanced-LRC word tags, otherwise a sweep across the line. */
 private fun karaoke(l: LyricLine, text: String, nextMs: Long?, pos: Long, useWords: Boolean): AnnotatedString {

@@ -251,6 +251,7 @@ private fun MainScaffold(c: AppContainer) {
         LocalContainer provides c,
         LocalNav provides nav,
         LocalGoTab provides goTab,
+        LocalOpenPlayer provides { full = true },
         LocalOpenDrawer provides { scope.launch { drawer.open() }; Unit }
     ) {
         ModalNavigationDrawer(
