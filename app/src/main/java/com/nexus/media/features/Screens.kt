@@ -29,6 +29,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.documentfile.provider.DocumentFile
 import androidx.navigation.NavHostController
 import com.nexus.media.data.local.entities.MediaEntity
@@ -73,55 +74,74 @@ fun HomeScreen(vm: LibraryViewModel, nav: NavHostController) {
     val scanning by c.repository.isScanning.collectAsState()
     val openDrawer = LocalOpenDrawer.current
     val goTab = LocalGoTab.current
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
+    val favorites by vm.favorites.collectAsState()
+    val newest by vm.newest.collectAsState()
+    val mostPlayed by vm.mostPlayed.collectAsState()
+    val al = androidx.compose.ui.Alignment
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
         item {
-            TopBar("Nexus", actions = {
+            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = al.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(greeting(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Nexus", style = MaterialTheme.typography.headlineLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold)
+                }
                 IconButton(onClick = { nav.navigate("search") }) { Icon(Icons.Rounded.Search, "Cari") }
                 IconButton(onClick = openDrawer) { Icon(Icons.Rounded.Menu, "Menu") }
-            })
-        }
-        item {
-            Text(
-                greeting() + ", mau dengar apa hari ini?",
-                Modifier.padding(start = 20.dp, end = 20.dp, bottom = 14.dp),
-                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        if (scanning) item { LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) }
-        item {
-            Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    QuickCard(Icons.Rounded.CloudQueue, "Online", "Cari lagu lain", listOf(Color(0xFF3A6BFF), Color(0xFF1B2A8F)), Modifier.weight(1f)) { goTab(2) }
-                    QuickCard(Icons.Rounded.MusicNote, "Musik", "${music.size} lagu", listOf(Color(0xFFB04CFF), Color(0xFF5A1FA8)), Modifier.weight(1f)) { goTab(1) }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    QuickCard(Icons.Rounded.PlaylistPlay, "Playlist", "Koleksi", listOf(Color(0xFF1FC8B4), Color(0xFF0B6E7A)), Modifier.weight(1f)) { goTab(3) }
-                    QuickCard(Icons.Rounded.Folder, "Folder", "Penyimpanan lokal", listOf(Color(0xFFFF7A59), Color(0xFFB03A5B)), Modifier.weight(1f)) { nav.navigate("folders") }
-                }
             }
         }
-        if (recent.isNotEmpty()) {
-            item { Spacer(Modifier.height(8.dp)); Section("Terakhir diputar") }
-            item {
-                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    items(recent.take(12), key = { it.id }) { m ->
-                        Column(Modifier.width(120.dp).clickable { openMedia(ctx, c, m, recent) }) {
-                            Thumb(m, Modifier.size(120.dp), RoundedCornerShape(22.dp))
-                            Text(
-                                m.title, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 6.dp)
-                            )
-                            Text(
-                                m.artist, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+        if (scanning) item { LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) }
+        val heroTrack = recent.firstOrNull() ?: music.firstOrNull()
+        if (heroTrack != null) item {
+            val queue = if (recent.isNotEmpty()) recent else music
+            Box(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(200.dp)
+                    .clip(RoundedCornerShape(28.dp)).clickable { openMedia(ctx, c, heroTrack, queue) }
+            ) {
+                Thumb(heroTrack, Modifier.fillMaxSize(), RoundedCornerShape(0.dp))
+                Box(
+                    Modifier.fillMaxSize().background(
+                        androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color.Black.copy(alpha = 0.88f), Color.Black.copy(alpha = 0.25f)))
+                    )
+                )
+                Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                    Column {
+                        Text(
+                            if (recent.isNotEmpty()) "LANJUTKAN" else "MULAI DENGARKAN",
+                            style = MaterialTheme.typography.labelSmall, letterSpacing = 1.5.sp, color = Color.White.copy(alpha = 0.7f)
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            heroTrack.title, style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = Color.White,
+                            maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth(0.75f)
+                        )
+                        Text(heroTrack.artist, color = Color.White.copy(alpha = 0.75f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Button(onClick = { openMedia(ctx, c, heroTrack, queue) }) {
+                            Icon(Icons.Rounded.PlayArrow, null); Spacer(Modifier.width(4.dp)); Text("Putar")
+                        }
+                        if (music.size > 1) FilledTonalButton(onClick = { openMedia(ctx, c, music.random(), music) }) {
+                            Icon(Icons.Rounded.Shuffle, null); Spacer(Modifier.width(4.dp)); Text("Acak")
                         }
                     }
                 }
             }
         }
-        item { SmartRow("Baru ditambahkan", vm.newest.collectAsState().value) }
-        item { SmartRow("Paling sering diputar", vm.mostPlayed.collectAsState().value) }
+        item {
+            Spacer(Modifier.height(14.dp))
+            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                item { AssistChip(onClick = { nav.navigate("favorites") }, label = { Text("Favorit") }, leadingIcon = { Icon(Icons.Rounded.Favorite, null, Modifier.size(18.dp)) }) }
+                item { AssistChip(onClick = { goTab(3) }, label = { Text("Playlist") }, leadingIcon = { Icon(Icons.Rounded.PlaylistPlay, null, Modifier.size(18.dp)) }) }
+                item { AssistChip(onClick = { nav.navigate("folders") }, label = { Text("Folder") }, leadingIcon = { Icon(Icons.Rounded.Folder, null, Modifier.size(18.dp)) }) }
+                item { AssistChip(onClick = { goTab(2) }, label = { Text("Online") }, leadingIcon = { Icon(Icons.Rounded.CloudQueue, null, Modifier.size(18.dp)) }) }
+                item { AssistChip(onClick = { goTab(1) }, label = { Text("${music.size} lagu") }, leadingIcon = { Icon(Icons.Rounded.MusicNote, null, Modifier.size(18.dp)) }) }
+            }
+        }
+        item { SmartRow("Terakhir diputar", recent) }
+        item { SmartRow("Favorit", favorites) }
+        item { SmartRow("Baru ditambahkan", newest) }
+        item { SmartRow("Paling sering diputar", mostPlayed) }
         if (music.isEmpty() && !scanning) {
             item {
                 EmptyState("Belum ada media yang ditemukan.") {

@@ -54,6 +54,10 @@ The Online tab shows a quality badge (e.g. "FLAC 24-bit / 96 kHz"), filters by f
 - Scan inkremental: `MediaDao.sync()` hanya menulis baris yang berubah dan menghapus yang hilang.
 - Sisa fitur video dihapus (`scanVideo`, `continueWatching`). `local.properties.example` disediakan; jangan bagikan `local.properties`.
 
+## v0.7
+- Beranda baru: kartu hero "Lanjutkan" (Putar + Acak), chip pintasan, baris Terakhir/Favorit/Baru/Terbanyak seragam.
+- Pemutar baru: header rapi dengan nama album, judul rata kiri dengan tombol ♥, mode "Minimal" tanpa efek aurora, glow lebih tenang.
+
 ## v0.6
 - EQ 10 band (DSP di dalam app, preamp, preset) lewat tombol di sheet Equalizer; level otomatis turun saat band dinaikkan.
 - Visualizer tanpa izin RECORD_AUDIO (spektrum dari DSP, ketuk untuk ganti gaya: bar / cermin / lingkaran), jalan juga di bit-perfect.

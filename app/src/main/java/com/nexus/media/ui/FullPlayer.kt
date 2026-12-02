@@ -143,17 +143,24 @@ private fun FullPlayerContent(c: AppContainer, onClose: () -> Unit) {
             Modifier.fillMaxSize().background(Color(0xFF05070F))
                 .pointerInput(Unit) {}
         ) {
-            AuroraBackdrop(accent, Modifier.fillMaxSize())
+            if (mode == "minimal") {
+                // calm view: no animated aurora, just a soft tint of the artwork colour
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(accent.copy(alpha = 0.30f), Color.Transparent))))
+            } else AuroraBackdrop(accent, Modifier.fillMaxSize())
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.55f)))))
             if (mode == "lyrics") SnowFall(accent, Modifier.fillMaxSize())
             Column(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onClose) { Icon(Icons.Rounded.KeyboardArrowDown, "Tutup", tint = Color.White, modifier = Modifier.size(32.dp)) }
-                    Text("Sedang diputar", Modifier.weight(1f), textAlign = TextAlign.Center, fontWeight = FontWeight.SemiBold, color = Color.White)
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("SEDANG DIPUTAR", style = MaterialTheme.typography.labelSmall, letterSpacing = 1.5.sp, color = Color.White.copy(alpha = 0.6f))
+                        val albumName = item?.album?.takeIf { it.isNotBlank() && !it.startsWith("<") }
+                        if (albumName != null) Text(albumName, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Color.White.copy(alpha = 0.85f))
+                    }
                     Spacer(Modifier.width(48.dp))
                 }
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("artwork" to "Cover", "vinyl" to "Vinyl", "lyrics" to "Lirik", "compact" to "Compact", "visual" to "Visual").forEach { (k, label) ->
+                    listOf("artwork" to "Cover", "minimal" to "Minimal", "vinyl" to "Vinyl", "lyrics" to "Lirik", "compact" to "Compact", "visual" to "Visual").forEach { (k, label) ->
                         FilterChip(
                             selected = mode == k,
                             onClick = { mode = k; c.prefs.playerMode = k },
@@ -219,9 +226,16 @@ private fun FullPlayerContent(c: AppContainer, onClose: () -> Unit) {
                             transitionSpec = { fadeIn(tween(300)) togetherWith fadeOut(tween(200)) },
                             label = "title"
                         ) { t ->
-                            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(t.title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Color.White)
-                                Text(t.artist, color = lerp(accent, Color.White, 0.65f), fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            val favIds by c.favoriteIds.collectAsState()
+                            val isFav = t.id in favIds
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f).padding(start = 8.dp)) {
+                                    Text(t.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Color.White)
+                                    Text(t.artist, color = lerp(accent, Color.White, 0.65f), fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                BounceIconButton(onClick = { c.toggleFavorite(t.id) }) {
+                                    Icon(if (isFav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, "Favorit", tint = if (isFav) accent else Color.White.copy(alpha = 0.85f), modifier = Modifier.size(28.dp))
+                                }
                             }
                         }
                     }
@@ -237,7 +251,7 @@ private fun FullPlayerContent(c: AppContainer, onClose: () -> Unit) {
                         BounceFilledIconButton(
                             onClick = { c.player.toggle() },
                             containerColor = accent,
-                            modifier = Modifier.size(76.dp).glowCircle(accent, 20.dp, 0.9f)
+                            modifier = Modifier.size(72.dp).glowCircle(accent, 12.dp, 0.5f)
                         ) {
                             AnimatedContent(
                                 targetState = st.isPlaying,
@@ -259,11 +273,6 @@ private fun FullPlayerContent(c: AppContainer, onClose: () -> Unit) {
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                         BounceIconButton(onClick = { sheet = "queue" }) { Icon(Icons.Rounded.QueueMusic, "Antrian", tint = Color.White) }
-                        val favIds by c.favoriteIds.collectAsState()
-                        val isFav = st.current?.id?.let { it in favIds } == true
-                        BounceIconButton(onClick = { st.current?.let { c.toggleFavorite(it.id) } }) {
-                            Icon(if (isFav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, "Favorit", tint = if (isFav) accent else Color.White)
-                        }
                         BounceIconButton(onClick = { sheet = "sleep" }) {
                             Icon(Icons.Rounded.Bedtime, "Sleep timer", tint = if (sleepEnds != null || sleepEot) accent else Color.White)
                         }
