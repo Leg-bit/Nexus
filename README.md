@@ -1,6 +1,6 @@
 # Nexus
 
-Native Android video & music player (Kotlin + Jetpack Compose + Media3 + Room).
+Native Android music player (audio-only) (Kotlin + Jetpack Compose + Media3 + Room).
 Dark AMOLED, Midnight Blue + Electric Blue. Reads the real device storage (MediaStore + Storage Access Framework). No fake/hardcoded library.
 
 ## Fitur yang sudah ada
@@ -9,8 +9,7 @@ Dark AMOLED, Midnight Blue + Electric Blue. Reads the real device storage (Media
 - Musik: lagu / album / artis, antrian, shuffle, repeat, sleep timer, equalizer (band, bass, surround, preset, profil kustom)
 - Mode player: Cover, Vinyl (berputar), Lirik (.lrc/.txt pilihan user, sinkron), Compact
 - Mini player + full player, background playback (MediaSessionService + notifikasi), restore antrian terakhir
-- Video: fullscreen landscape, gesture (kecerahan, volume, geser seek, double tap +/-10 dtk), kecepatan, aspect ratio, subtitle eksternal (.srt/.vtt/.ass), Picture-in-Picture, resume posisi terakhir
-- Playlist, riwayat, lanjut menonton, deteksi duplikat, pencarian (Room)
+- Playlist, riwayat, deteksi duplikat, pencarian (Room)
 
 ## Build
 Android Studio: buka folder ini -> Run.  
@@ -23,27 +22,21 @@ DI: Hilt menyediakan `AppContainer` (singleton) yang memegang database, reposito
 
 ## Tambahan v0.2
 - Hilt (DI) + `@HiltViewModel`
-- Preview thumbnail saat menggeser timeline video
-- Audio latar untuk video (tombol headphone di player video) lewat MediaSession + notifikasi
-- Halaman detail audio/video (menu ⋮ atau tekan lama kartu video)
+- Halaman detail audio (menu ⋮)
 - Filter kategori storage: Music, Movies, Download, DCIM, Recordings, Kustom
 - Navigation Drawer (tombol menu di Beranda)
 - Lirik otomatis dari file `<lagu>.lrc` / `.txt` di folder yang sama (Android 10 ke bawah), atau pilih manual
-- Akses media parsial Android 14
 - Tes: unit test (`gradle testDebugUnitTest`) dan instrumented test Room DAO (`gradle connectedDebugAndroidTest`, perlu emulator/perangkat)
 
 ## v0.3.1 (audit & perbaikan)
 - Scan audio: file dengan flag ringtone/alarm/notifikasi bernilai NULL tidak lagi hilang dari pustaka
 - ID file folder SAF memakai hash 64-bit (tidak ada lagi file hilang karena tabrakan hash)
 - Pencarian: karakter `%` dan `_` dicari apa adanya
-- Video: thumbnail timeline dibuka di thread latar (tidak membekukan UI saat membuka video besar)
-- `startService` tidak lagi bisa crash saat app di latar belakang (audio latar video)
 - MiniPlayer berhenti polling saat tidak ada lagu; angka waktu tidak mengikuti locale (Arab/Persia)
 - Workflow GitHub Actions ditambahkan (`.github/workflows/build.yml`); versi di Pengaturan dibaca dari APK
 
 ## Glass UI & online search
 - Glass look (`ui/Glass.kt`) uses translucent gradients + a drifting colour background, so it works on Android 8+ (no blur API needed).
-- Video player was removed; NEXUS is audio-only.
 - **Online** tab searches a Supabase `songs` table. Setup: run `supabase/schema.sql`, then put in `local.properties`:
   ```
   SUPABASE_URL=https://xxxx.supabase.co
@@ -54,3 +47,34 @@ DI: Hilt menyediakan `AppContainer` (singleton) yang memegang database, reposito
 ### Catalogue columns
 `songs` also has `format` (flac/mp3/m4a, lowercase), `bit_depth`, `sample_rate`, `bitrate_kbps`, `genre`, `year`, `plays`.
 The Online tab shows a quality badge (e.g. "FLAC 24-bit / 96 kHz"), filters by format and pages 30 songs at a time.
+
+## v0.3.2
+- Izin: hanya `READ_MEDIA_AUDIO` (API 33+) / `READ_EXTERNAL_STORAGE`; `READ_MEDIA_VISUAL_USER_SELECTED` dihapus. Ada penanganan penolakan permanen + tombol Buka Pengaturan.
+- Room: tanpa `fallbackToDestructiveMigration()` global (hanya dari v1); schema diekspor ke `app/schemas`; tambahkan Migration di `Migrations.kt` setiap naik versi.
+- Scan inkremental: `MediaDao.sync()` hanya menulis baris yang berubah dan menghapus yang hilang.
+- Sisa fitur video dihapus (`scanVideo`, `continueWatching`). `local.properties.example` disediakan; jangan bagikan `local.properties`.
+
+## v0.6
+- EQ 10 band (DSP di dalam app, preamp, preset) lewat tombol di sheet Equalizer; level otomatis turun saat band dinaikkan.
+- Visualizer tanpa izin RECORD_AUDIO (spektrum dari DSP, ketuk untuk ganti gaya: bar / cermin / lingkaran), jalan juga di bit-perfect.
+- Crossfade (fade out lalu fade in, 0-12 dtk) di Pengaturan > Pemutar. Gapless bawaan ExoPlayer.
+- Lirik karaoke: per kata untuk LRC enhanced `<mm:ss.xx>`, sapuan per baris untuk LRC biasa; offset lirik per lagu (-/+ 0,25 dtk).
+- Edit tag (menu ⋮): disimpan di database Nexus dan bertahan setelah pindai ulang; file musik tidak diubah.
+- Android Auto: Nexus kini MediaLibraryService (Terakhir, Favorit, Terbanyak, Baru, Playlist, Semua lagu).
+- Scrobbling ListenBrainz (token) dan Last.fm (API key + secret + login).
+- DB v4 (Migration 3->4).
+
+## v0.5
+- Backup & restore JSON (playlist, favorit, play count) dan impor playlist M3U/M3U8 (Pengaturan > Data).
+- Panel info audio di pemutar (codec, sample rate, bitrate, bit depth, mode).
+- Pengaturan: bagian lanjutan (DAC, folder kustom/tersembunyi) disembunyikan secara default.
+
+## v0.4.1
+- Fullscreen immersive (bar sistem disembunyikan, geser dari tepi untuk menampilkan sementara).
+
+## v0.4
+- Favorit (♥ di pemutar / menu ⋮), daftar pintar: Paling sering diputar (play count) dan Baru ditambahkan; muncul di Beranda dan Pustaka.
+- Pencarian juga mencocokkan genre dan folder.
+- Antrian: naik/turun, kosongkan antrian. Sleep timer: opsi "Akhir lagu ini".
+- Ekspor playlist ke M3U8 (tombol bagikan di halaman playlist).
+- DB v3 dengan Migration 2->3 (favorit + play count). CI: build debug otomatis bila `KEYSTORE_BASE64` belum diisi.

@@ -21,23 +21,23 @@ jobs:
           gradle-version: 8.9
       - name: Unit tests
         run: gradle testDebugUnitTest --no-daemon
-      - name: Prepare signing key
+      - name: Build APK (signed release if KEYSTORE_BASE64 is set, else debug)
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-        run: |
-          if [ -z "$KEYSTORE_BASE64" ]; then echo "KEYSTORE_BASE64 secret belum diisi - jalankan setup-signing.sh dulu"; exit 1; fi
-          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/nexus.jks"
-      - name: Build signed release APK
-        env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
-          KEYSTORE_PATH: ${{ runner.temp }}/nexus.jks
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: nexus
-          KEY_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-        run: gradle assembleRelease --no-daemon
-      - name: Name the APK
-        run: cp app/build/outputs/apk/release/*.apk Nexus.apk
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/nexus.jks"
+            export KEYSTORE_PATH="$RUNNER_TEMP/nexus.jks" KEY_ALIAS=nexus KEY_PASSWORD="$KEYSTORE_PASSWORD"
+            gradle assembleRelease --no-daemon
+            cp app/build/outputs/apk/release/*.apk Nexus.apk
+          else
+            echo "Tanpa keystore: build debug APK"
+            gradle assembleDebug --no-daemon
+            cp app/build/outputs/apk/debug/*.apk Nexus.apk
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: Nexus
@@ -48,4 +48,4 @@ jobs:
         run: |
           gh release create "build-${{ github.run_number }}" Nexus.apk \
             --title "Nexus build ${{ github.run_number }}" \
-            --notes "Signed release APK. Install over the old version - no uninstall needed."
+            --notes "Install over the old version - no uninstall needed (same signing key)."

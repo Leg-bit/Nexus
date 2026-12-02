@@ -176,6 +176,8 @@ fun MediaRow(
     val c = LocalContainer.current
     val nav = LocalNav.current
     var menu by remember { mutableStateOf(false) }
+    var editTag by remember { mutableStateOf(false) }
+    if (editTag) TagEditDialog(item, c) { editTag = false }
     var pick by remember { mutableStateOf(false) }
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 3.dp).glass(RoundedCornerShape(18.dp), 0.6f).clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 6.dp),
@@ -209,6 +211,12 @@ fun MediaRow(
                     DropdownMenuItem(text = { Text("Putar berikutnya") }, onClick = { c.player.playNext(item); menu = false })
                     DropdownMenuItem(text = { Text("Tambah ke antrian") }, onClick = { c.player.addToQueue(item); menu = false })
                 }
+                val isFav = item.id in c.favoriteIds.collectAsState().value
+                DropdownMenuItem(
+                    text = { Text(if (isFav) "Hapus dari favorit" else "Tambah ke favorit") },
+                    onClick = { c.toggleFavorite(item.id); menu = false }
+                )
+                DropdownMenuItem(text = { Text("Edit tag") }, onClick = { editTag = true; menu = false })
                 DropdownMenuItem(text = { Text("Sembunyikan dari pustaka") }, onClick = { c.prefs.setHiddenId(item.id, true); menu = false })
                 DropdownMenuItem(text = { Text("Detail") }, onClick = { menu = false; nav?.navigate("details/${item.id}") })
                 DropdownMenuItem(text = { Text("Tambah ke playlist") }, onClick = { menu = false; pick = true })
@@ -301,3 +309,26 @@ fun SortMenu(options: List<Pair<String, String>>, current: SortSetting, onChange
 
 fun sortLabel(options: List<Pair<String, String>>, s: SortSetting): String =
     (options.firstOrNull { it.first == s.key }?.second ?: s.key) + if (s.asc) " ↑" else " ↓"
+
+@Composable
+fun TagEditDialog(item: MediaEntity, c: AppContainer, onDismiss: () -> Unit) {
+    var t by remember { mutableStateOf(item.title) }
+    var a by remember { mutableStateOf(item.artist) }
+    var al by remember { mutableStateOf(item.album) }
+    var g by remember { mutableStateOf(item.genre) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Edit tag") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(t, { t = it }, label = { Text("Judul") }, singleLine = true)
+                OutlinedTextField(a, { a = it }, label = { Text("Artis") }, singleLine = true)
+                OutlinedTextField(al, { al = it }, label = { Text("Album") }, singleLine = true)
+                OutlinedTextField(g, { g = it }, label = { Text("Genre") }, singleLine = true)
+                Text("Disimpan di database Nexus (file musik tidak diubah) dan tetap ada setelah pindai ulang.", style = MaterialTheme.typography.bodySmall)
+            }
+        },
+        confirmButton = { TextButton(onClick = { c.saveTags(item.id, t.trim().ifBlank { item.title }, a.trim(), al.trim(), g.trim()); onDismiss() }) { Text("Simpan") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Batal") } }
+    )
+}

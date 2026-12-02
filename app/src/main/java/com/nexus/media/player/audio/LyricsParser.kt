@@ -5,10 +5,12 @@ import android.net.Uri
 import android.provider.MediaStore
 import java.io.File
 
-data class LyricLine(val timeMs: Long, val text: String)
+data class LyricWord(val timeMs: Long, val text: String)
+data class LyricLine(val timeMs: Long, val text: String, val words: List<LyricWord> = emptyList())
 
 private val tagRe = Regex("\\[(\\d{1,3}):(\\d{2})(?:[.:](\\d{1,3}))?\\]")
 private val offsetRe = Regex("\\[offset:\\s*([+-]?\\d+)\\s*\\]", RegexOption.IGNORE_CASE)
+private val wordRe = Regex("<(\\d{1,3}):(\\d{2})(?:[.:](\\d{1,3}))?>([^<]*)")
 private val wordTagRe = Regex("<\\d{1,3}:\\d{2}(?:[.:]\\d{1,3})?>")
 
 /**
@@ -23,7 +25,9 @@ fun parseLyrics(raw0: String): List<LyricLine> {
     val out = mutableListOf<LyricLine>()
     for (line in raw.lines()) {
         val tags = tagRe.findAll(line).toList()
-        val text = wordTagRe.replace(tagRe.replace(line, ""), "").trim()
+        val noLine = tagRe.replace(line, "")
+        val text = wordTagRe.replace(noLine, "").trim()
+        val words = parseWords(noLine, offset)
         if (tags.isEmpty()) {
             if (text.isNotEmpty() && !text.startsWith("[")) out.add(LyricLine(-1, text))
         } else {
@@ -32,7 +36,7 @@ fun parseLyrics(raw0: String): List<LyricLine> {
                 val s = t.groupValues[2].toLong()
                 val f = t.groupValues[3]
                 val ms = if (f.isEmpty()) 0L else f.padEnd(3, '0').take(3).toLong()
-                out.add(LyricLine(((m * 60 + s) * 1000 + ms - offset).coerceAtLeast(0L), text))
+                out.add(LyricLine(((m * 60 + s) * 1000 + ms - offset).coerceAtLeast(0L), text, words))
             }
         }
     }
@@ -41,7 +45,7 @@ fun parseLyrics(raw0: String): List<LyricLine> {
     for (l in out.filter { it.timeMs >= 0 }.sortedBy { it.timeMs }) {
         val last = merged.lastOrNull()
         if (last != null && last.timeMs == l.timeMs && last.text.isNotEmpty() && l.text.isNotEmpty()) {
-            merged[merged.lastIndex] = LyricLine(last.timeMs, last.text + "\n" + l.text)
+            merged[merged.lastIndex] = LyricLine(last.timeMs, last.text + "\n" + l.text, last.words)
         } else merged.add(l)
     }
     return merged
@@ -103,5 +107,17 @@ fun estimateTimings(lines: List<LyricLine>, durationMs: Long): List<LyricLine> {
         val t = lead + (acc / total * span).toLong()
         acc += weights[i]
         LyricLine(t, l.text)
+    }
+}
+
+/** Enhanced LRC: "<mm:ss.xx>word" tags. Returns empty unless the line has at least 2 timed words. */
+fun parseWords(lineNoStamp: String, offset: Long): List<LyricWord> {
+    val ms = wordRe.findAll(lineNoStamp).toList()
+    if (ms.size < 2) return emptyList()
+    return ms.mapNotNull { m ->
+        val f = m.groupValues[3]
+        val frac = if (f.isEmpty()) 0L else f.padEnd(3, '0').take(3).toLong()
+        val t = ((m.groupValues[1].toLong() * 60 + m.groupValues[2].toLong()) * 1000 + frac - offset).coerceAtLeast(0L)
+        m.groupValues[4].takeIf { it.isNotEmpty() }?.let { LyricWord(t, it) }
     }
 }

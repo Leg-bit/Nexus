@@ -39,6 +39,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
+import android.net.Uri
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -74,8 +75,18 @@ fun NexusApp(c: AppContainer) {
     val ctx = LocalContext.current
     var granted by remember { mutableStateOf(MediaPermissions.hasMedia(ctx)) }
     var introDone by rememberSaveable { mutableStateOf(false) }
+    var denied by remember { mutableStateOf(false) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         granted = MediaPermissions.hasMedia(ctx)
+        denied = !granted
+    }
+    val lifecycle = androidx.compose.ui.platform.LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle) {
+        val o = androidx.lifecycle.LifecycleEventObserver { _, e ->
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) granted = MediaPermissions.hasMedia(ctx)
+        }
+        lifecycle.addObserver(o)
+        onDispose { lifecycle.removeObserver(o) }
     }
     LaunchedEffect(granted) {
         if (granted) {
@@ -95,7 +106,25 @@ fun NexusApp(c: AppContainer) {
                 Spacer(Modifier.height(12.dp))
                 Text("Izinkan akses ke musik di perangkat agar library bisa dipindai.")
                 Spacer(Modifier.height(20.dp))
-                Button(onClick = { launcher.launch(MediaPermissions.required()) }) { Text("Beri izin") }
+                val activity = ctx as? android.app.Activity
+                val permanent = denied && activity != null && MediaPermissions.isPermanentlyDenied(activity)
+                if (denied) {
+                    Text(
+                        if (permanent) "Izin ditolak permanen. Aktifkan izin Musik dan audio di Pengaturan." else "Tanpa izin ini library tidak bisa dipindai.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Spacer(Modifier.height(12.dp))
+                }
+                if (permanent) {
+                    Button(onClick = {
+                        ctx.startActivity(
+                            android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                                .setData(Uri.fromParts("package", ctx.packageName, null))
+                        )
+                    }) { Text("Buka Pengaturan") }
+                } else {
+                    Button(onClick = { launcher.launch(MediaPermissions.required()) }) { Text("Beri izin") }
+                }
             }
         } else {
             MainScaffold(c)
@@ -213,6 +242,7 @@ private fun MainScaffold(c: AppContainer) {
     val drawerItems = listOf(
         NavTab("folders", "Folder", Icons.Rounded.Folder),
         NavTab("library", "Playlist", Icons.Rounded.PlaylistPlay),
+        NavTab("favorites", "Favorit", Icons.Rounded.Favorite),
         NavTab("recent", "Terakhir diputar", Icons.Rounded.History),
         NavTab("duplicates", "File duplikat", Icons.Rounded.ContentCopy),
         NavTab("search", "Cari", Icons.Rounded.Search)
@@ -284,6 +314,9 @@ private fun MainScaffold(c: AppContainer) {
                         composable("search") { SearchScreen(vm, nav) }
                         composable("folders") { FoldersScreen(vm, nav) }
                         composable("recent") { RecentScreen(vm, nav) }
+                        composable("favorites") { FavoritesScreen(vm, nav) }
+                        composable("mostplayed") { MostPlayedScreen(vm, nav) }
+                        composable("newest") { NewestScreen(vm, nav) }
                         composable("duplicates") { DuplicatesScreen(vm, nav) }
                         composable("details/{id}") { DetailsScreen(nav, it.arguments!!.getString("id")!!) }
                         composable("playlist/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) {

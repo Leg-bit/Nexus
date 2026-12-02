@@ -32,6 +32,9 @@ class VisualizerManager {
         }
     }
 
+    /** Spectrum from the in-line DSP tap (no RECORD_AUDIO needed). */
+    fun feed(b: FloatArray) { _bars.value = b }
+
     fun stop() {
         runCatching { viz?.enabled = false }
         runCatching { viz?.release() }

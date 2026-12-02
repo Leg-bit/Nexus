@@ -4,9 +4,20 @@ import android.app.PendingIntent
 import android.content.Intent
 import android.os.Bundle
 import androidx.media3.common.ForwardingPlayer
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
+import com.google.common.util.concurrent.SettableFuture
+import com.nexus.media.data.local.entities.MediaEntity
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.CommandButton
+import androidx.media3.session.LibraryResult
+import androidx.media3.session.MediaLibraryService
+import androidx.media3.session.MediaLibraryService.MediaLibrarySession
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import androidx.media3.session.SessionCommand
@@ -22,9 +33,9 @@ import javax.inject.Inject
 
 @OptIn(UnstableApi::class)
 @AndroidEntryPoint
-class PlaybackService : MediaSessionService() {
+class PlaybackService : MediaLibraryService() {
     @Inject lateinit var container: AppContainer
-    private var session: MediaSession? = null
+    private var session: MediaLibrarySession? = null
     private lateinit var base: Player
 
     // One command per TARGET state (shuffle on/off, repeat off/all/one). The button always carries the state it will set,
@@ -75,7 +86,73 @@ class PlaybackService : MediaSessionService() {
         return ImmutableList.of(shuffle, repeat)
     }
 
-    private inner class Callback : MediaSession.Callback {
+    private fun entityItem(m: MediaEntity): MediaItem = MediaItem.Builder()
+        .setMediaId(m.id)
+        .setUri(m.uri)
+        .setMediaMetadata(
+            MediaMetadata.Builder()
+                .setTitle(m.title).setArtist(m.artist).setAlbumTitle(m.album)
+                .setArtworkUri(m.artworkUri?.let { android.net.Uri.parse(it) })
+                .setIsBrowsable(false).setIsPlayable(true)
+                .setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC).build()
+        ).build()
+
+    private fun folder(id: String, title: String): MediaItem = MediaItem.Builder()
+        .setMediaId(id)
+        .setMediaMetadata(
+            MediaMetadata.Builder().setTitle(title).setIsBrowsable(true).setIsPlayable(false)
+                .setMediaType(MediaMetadata.MEDIA_TYPE_FOLDER_MIXED).build()
+        ).build()
+
+    private suspend fun children(parent: String): List<MediaItem> {
+        val db = container.db
+        return when {
+            parent == ROOT -> listOf(
+                folder("recent", "Terakhir diputar"), folder("favorites", "Favorit"),
+                folder("mostplayed", "Paling sering diputar"), folder("newest", "Baru ditambahkan"),
+                folder("playlists", "Playlist"), folder("all", "Semua lagu")
+            )
+            parent == "recent" -> db.history().recentAll().first().map(::entityItem)
+            parent == "favorites" -> db.favorites().observeMedia().first().map(::entityItem)
+            parent == "mostplayed" -> db.history().mostPlayed().first().map(::entityItem)
+            parent == "newest" -> db.media().recentlyAdded().first().map(::entityItem)
+            parent == "playlists" -> db.playlists().all().map { folder("pl_${it.id}", it.name) }
+            parent.startsWith("pl_") -> parent.removePrefix("pl_").toLongOrNull()
+                ?.let { db.playlists().observeMedia(it).first().map(::entityItem) } ?: emptyList()
+            parent == "all" -> (container.player.library?.invoke() ?: db.media().snapshot()).take(500).map(::entityItem)
+            else -> emptyList()
+        }
+    }
+
+    private inner class Callback : MediaLibrarySession.Callback {
+        override fun onGetLibraryRoot(
+            session: MediaLibrarySession, browser: MediaSession.ControllerInfo, params: MediaLibraryService.LibraryParams?
+        ): ListenableFuture<LibraryResult<MediaItem>> =
+            Futures.immediateFuture(LibraryResult.ofItem(folder(ROOT, "Nexus"), params))
+
+        override fun onGetChildren(
+            session: MediaLibrarySession, browser: MediaSession.ControllerInfo, parentId: String,
+            page: Int, pageSize: Int, params: MediaLibraryService.LibraryParams?
+        ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> {
+            val f = SettableFuture.create<LibraryResult<ImmutableList<MediaItem>>>()
+            container.appScope.launch(Dispatchers.IO) {
+                f.set(
+                    runCatching { LibraryResult.ofItemList(ImmutableList.copyOf(children(parentId)), params) }
+                        .getOrElse { LibraryResult.ofError(LibraryResult.RESULT_ERROR_UNKNOWN) }
+                )
+            }
+            return f
+        }
+
+        override fun onGetItem(session: MediaLibrarySession, browser: MediaSession.ControllerInfo, mediaId: String): ListenableFuture<LibraryResult<MediaItem>> {
+            val f = SettableFuture.create<LibraryResult<MediaItem>>()
+            container.appScope.launch(Dispatchers.IO) {
+                val m = container.db.media().byIds(listOf(mediaId)).firstOrNull()
+                f.set(if (m != null) LibraryResult.ofItem(entityItem(m), null) else LibraryResult.ofError(LibraryResult.RESULT_ERROR_BAD_VALUE))
+            }
+            return f
+        }
+
         override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
             val cmds = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon()
                 .add(cmdShuffleOn).add(cmdShuffleOff).add(cmdRepeatOff).add(cmdRepeatAll).add(cmdRepeatOne).build()
@@ -117,6 +194,20 @@ class PlaybackService : MediaSessionService() {
 
             override fun isCommandAvailable(command: Int): Boolean = getAvailableCommands().contains(command)
 
+            private fun fromController(items: List<MediaItem>, start: Int) {
+                val ids = items.map { it.mediaId }
+                val found = runBlocking(Dispatchers.IO) { container.db.media().byIds(ids) }.associateBy { it.id }
+                val list = ids.mapNotNull { found[it] }
+                if (list.isNotEmpty()) pm.play(list, start.coerceIn(0, list.lastIndex))
+            }
+            override fun setMediaItem(mediaItem: MediaItem) = fromController(listOf(mediaItem), 0)
+            override fun setMediaItem(mediaItem: MediaItem, startPositionMs: Long) = fromController(listOf(mediaItem), 0)
+            override fun setMediaItem(mediaItem: MediaItem, resetPosition: Boolean) = fromController(listOf(mediaItem), 0)
+            override fun setMediaItems(mediaItems: List<MediaItem>) = fromController(mediaItems, 0)
+            override fun setMediaItems(mediaItems: List<MediaItem>, resetPosition: Boolean) = fromController(mediaItems, 0)
+            override fun setMediaItems(mediaItems: List<MediaItem>, startIndex: Int, startPositionMs: Long) =
+                fromController(mediaItems, if (startIndex < 0) 0 else startIndex)
+
             override fun play() = pm.resume()
             override fun seekToNext() = pm.next()
             override fun seekToNextMediaItem() = pm.next()
@@ -130,9 +221,8 @@ class PlaybackService : MediaSessionService() {
             Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
-        session = MediaSession.Builder(this, wrapper)
+        session = MediaLibrarySession.Builder(this, wrapper, Callback())
             .setSessionActivity(open)
-            .setCallback(Callback())
             .setCustomLayout(layout())
             .build()
         base.addListener(stateListener)
@@ -141,7 +231,7 @@ class PlaybackService : MediaSessionService() {
         setMediaNotificationProvider(NexusNotificationProvider(this) { pm.notifColor })
     }
 
-    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = session
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         val p = session?.player
@@ -157,6 +247,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     private companion object {
+        const val ROOT = "nexus_root"
         const val ACTION_SHUFFLE_ON = "com.nexus.media.SHUFFLE_ON"
         const val ACTION_SHUFFLE_OFF = "com.nexus.media.SHUFFLE_OFF"
         const val ACTION_REPEAT_OFF = "com.nexus.media.REPEAT_OFF"

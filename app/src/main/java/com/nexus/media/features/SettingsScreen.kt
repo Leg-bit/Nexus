@@ -65,6 +65,39 @@ fun SettingsScreen(vm: LibraryViewModel) {
     var vol by remember { mutableFloatStateOf(c.prefs.playerVolume) }
     var showEq by remember { mutableStateOf(false) }
     var msg by remember { mutableStateOf<String?>(null) }
+    var advanced by remember { mutableStateOf(false) }
+    var cf by remember { mutableFloatStateOf(c.prefs.crossfadeSec.toFloat()) }
+    var lbToken by remember { mutableStateOf(c.prefs.lbToken) }
+    var lfmKey by remember { mutableStateOf(c.prefs.lfmKey) }
+    var lfmSecret by remember { mutableStateOf(c.prefs.lfmSecret) }
+    var lfmUser by remember { mutableStateOf("") }
+    var lfmPass by remember { mutableStateOf("") }
+    val backupOut = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { u: Uri? ->
+        if (u != null) c.launchIO {
+            msg = runCatching {
+                val t = com.nexus.media.data.repository.Backup.export(c.db)
+                ctx.contentResolver.openOutputStream(u)!!.use { it.write(t.toByteArray()) }
+                "Backup disimpan"
+            }.getOrElse { "Gagal: ${it.message}" }
+        }
+    }
+    val backupIn = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u: Uri? ->
+        if (u != null) c.launchIO {
+            msg = runCatching {
+                val t = ctx.contentResolver.openInputStream(u)!!.use { String(it.readBytes()) }
+                com.nexus.media.data.repository.Backup.restore(c.db, t)
+            }.getOrElse { "Gagal memulihkan: ${it.message}" }
+        }
+    }
+    val m3uIn = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u: Uri? ->
+        if (u != null) c.launchIO {
+            msg = runCatching {
+                val t = ctx.contentResolver.openInputStream(u)!!.use { String(it.readBytes()) }
+                val n = DocumentFile.fromSingleUri(ctx, u)?.name?.substringBeforeLast('.') ?: "Playlist M3U"
+                com.nexus.media.data.repository.Backup.importM3u(c.db, n, t)
+            }.getOrElse { "Gagal impor: ${it.message}" }
+        }
+    }
     val addFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { u: Uri? ->
         if (u != null) {
             runCatching { ctx.contentResolver.takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
@@ -119,6 +152,12 @@ fun SettingsScreen(vm: LibraryViewModel) {
                         FilterChip(selected = mode == k, onClick = { mode = k; c.prefs.playerMode = k }, label = { Text(label) })
                     }
                 }
+                Text(if (cf < 1f) "Crossfade: mati" else "Crossfade: ${cf.toInt()} detik (fade out lalu fade in)")
+                Slider(
+                    value = cf, onValueChange = { cf = it }, valueRange = 0f..12f, steps = 11,
+                    onValueChangeFinished = { c.prefs.crossfadeSec = cf.toInt() }
+                )
+                Text("Gapless sudah otomatis untuk MP3 (LAME/Xing), AAC, FLAC dan OGG yang punya info gapless.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 SwitchRow("ReplayGain", "Samakan kerasnya antar lagu memakai tag ReplayGain di file (hanya menurunkan, tidak menaikkan)", replayGain) {
                     replayGain = it; c.prefs.replayGain = it
                 }
@@ -130,6 +169,12 @@ fun SettingsScreen(vm: LibraryViewModel) {
         }
 
         item {
+            Group("Lanjutan") {
+                SwitchRow("Tampilkan pengaturan lanjutan", "Bit-perfect / USB DAC, folder kustom, dan folder tersembunyi", advanced) { advanced = it }
+            }
+        }
+
+        if (advanced) item {
             Group("Audio USB DAC") {
                 SwitchRow("Mode bit-perfect", "Tanpa equalizer, bass, ReplayGain, dan volume digital (atur volume di DAC/sistem)", bitPerfect) {
                     bitPerfect = it
@@ -147,7 +192,7 @@ fun SettingsScreen(vm: LibraryViewModel) {
             }
         }
 
-        item {
+        if (advanced) item {
             Group("Folder kustom") {
                 if (custom.isEmpty()) Text("Belum ada.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 custom.toList().forEach { s ->
@@ -159,7 +204,7 @@ fun SettingsScreen(vm: LibraryViewModel) {
             }
         }
 
-        item {
+        if (advanced) item {
             Group("Folder tersembunyi") {
                 if (hidden.isEmpty()) Text("Tidak ada.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 hidden.toList().forEach { p ->
@@ -172,7 +217,31 @@ fun SettingsScreen(vm: LibraryViewModel) {
         }
 
         item {
+            Group("Scrobbling") {
+                Text("ListenBrainz", style = MaterialTheme.typography.titleSmall)
+                OutlinedTextField(lbToken, { lbToken = it; c.prefs.lbToken = it }, label = { Text("User token") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Text("Last.fm (butuh API key dari last.fm/api/account/create)", style = MaterialTheme.typography.titleSmall)
+                OutlinedTextField(lfmKey, { lfmKey = it; c.prefs.lfmKey = it }, label = { Text("API key") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(lfmSecret, { lfmSecret = it; c.prefs.lfmSecret = it }, label = { Text("Shared secret") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(lfmUser, { lfmUser = it }, label = { Text("Username") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(lfmPass, { lfmPass = it }, label = { Text("Password (tidak disimpan)") }, singleLine = true,
+                    visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = {
+                        val u = lfmUser; val p = lfmPass; lfmPass = ""
+                        c.launchIO { msg = com.nexus.media.player.audio.Scrobbler.lastfmLogin(c.prefs, u, p) }
+                    }) { Text("Masuk Last.fm") }
+                    if (c.prefs.lfmSession.isNotBlank()) OutlinedButton(onClick = { c.prefs.lfmSession = ""; msg = "Last.fm: keluar" }) { Text("Keluar") }
+                }
+                Text("Scrobble dikirim setelah lagu diputar 50% (atau 4 menit). Lagu dengan artis kosong/unknown dilewati.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+
+        item {
             Group("Data") {
+                OutlinedButton(onClick = { backupOut.launch("nexus-backup.json") }) { Text("Backup playlist, favorit & riwayat") }
+                OutlinedButton(onClick = { backupIn.launch(arrayOf("application/json", "*/*")) }) { Text("Pulihkan dari backup") }
+                OutlinedButton(onClick = { m3uIn.launch(arrayOf("*/*")) }) { Text("Impor playlist M3U/M3U8") }
                 OutlinedButton(onClick = { vm.clearHistory(); msg = "Riwayat dihapus" }) { Text("Hapus riwayat") }
                 OutlinedButton(onClick = { LyricsRepository.clearCache(ctx); com.nexus.media.player.audio.LyricsTranslator.clearCache(ctx); msg = "Cache lirik dihapus" }) { Text("Hapus cache lirik") }
                 msg?.let { Text(it, color = MaterialTheme.colorScheme.primary) }

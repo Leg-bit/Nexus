@@ -9,7 +9,6 @@ import androidx.documentfile.provider.DocumentFile
 import com.nexus.media.data.local.entities.MediaEntity
 import java.io.File
 import android.provider.MediaStore.Audio.Media as AM
-import android.provider.MediaStore.Video.Media as VM
 
 /** Reads real media from Android storage: MediaStore + Storage Access Framework trees. */
 class MediaScanner(private val ctx: Context) {
@@ -58,48 +57,6 @@ class MediaScanner(private val ctx: Context) {
                         mimeType = c.getString(iMime) ?: "",
                         genre = if (iGenre >= 0) c.getString(iGenre) ?: "" else "",
                         isMusic = c.getInt(iMusic) != 0
-                    )
-                )
-            }
-        }
-        return out
-    }
-
-    fun scanVideo(): List<MediaEntity> {
-        val base = VM.EXTERNAL_CONTENT_URI
-        val proj = arrayOf(
-            VM._ID, VM.TITLE, VM.DURATION, VM.SIZE, VM.WIDTH, VM.HEIGHT,
-            VM.MIME_TYPE, VM.DATE_ADDED, VM.DATA
-        )
-        val out = ArrayList<MediaEntity>()
-        ctx.contentResolver.query(base, proj, "${VM.DURATION}>0", null, null)?.use { c ->
-            val iId = c.getColumnIndexOrThrow(VM._ID)
-            val iTitle = c.getColumnIndexOrThrow(VM.TITLE)
-            val iDur = c.getColumnIndexOrThrow(VM.DURATION)
-            val iSize = c.getColumnIndexOrThrow(VM.SIZE)
-            val iW = c.getColumnIndexOrThrow(VM.WIDTH)
-            val iH = c.getColumnIndexOrThrow(VM.HEIGHT)
-            val iMime = c.getColumnIndexOrThrow(VM.MIME_TYPE)
-            val iAdded = c.getColumnIndexOrThrow(VM.DATE_ADDED)
-            val iData = c.getColumnIndexOrThrow(VM.DATA)
-            while (c.moveToNext()) {
-                val id = c.getLong(iId)
-                out.add(
-                    MediaEntity(
-                        id = "v_$id",
-                        uri = ContentUris.withAppendedId(base, id).toString(),
-                        title = clean(c.getString(iTitle), "Video"),
-                        artist = "",
-                        album = "",
-                        duration = c.getLong(iDur),
-                        mediaType = "video",
-                        artworkUri = null,
-                        folderPath = c.getString(iData)?.let { File(it).parent } ?: "Lainnya",
-                        dateAdded = c.getLong(iAdded),
-                        size = c.getLong(iSize),
-                        width = c.getInt(iW),
-                        height = c.getInt(iH),
-                        mimeType = c.getString(iMime) ?: ""
                     )
                 )
             }

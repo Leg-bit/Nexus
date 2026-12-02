@@ -45,7 +45,19 @@ class PlayerManager(
     private val scope: CoroutineScope,
     private val dac: com.nexus.media.player.audio.UsbDacManager
 ) {
-    val player: ExoPlayer = ExoPlayer.Builder(ctx, androidx.media3.exoplayer.DefaultRenderersFactory(ctx).setEnableAudioFloatOutput(prefs.bitPerfect))
+    val dsp = com.nexus.media.player.audio.DspProcessor()
+    val scrobbler = com.nexus.media.player.audio.Scrobbler(prefs, scope)
+    @Volatile private var fadeFactor = 1f
+    private var fadeInStart = 0L
+
+    val player: ExoPlayer = ExoPlayer.Builder(ctx, (object : androidx.media3.exoplayer.DefaultRenderersFactory(ctx) {
+        override fun buildAudioSink(context: android.content.Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): androidx.media3.exoplayer.audio.AudioSink =
+            androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(context)
+                .setEnableFloatOutput(enableFloatOutput)
+                .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                .setAudioProcessors(arrayOf(dsp))
+                .build()
+    }).setEnableAudioFloatOutput(prefs.bitPerfect))
         .setAudioAttributes(
             AudioAttributes.Builder()
                 .setUsage(C.USAGE_MEDIA)
@@ -65,6 +77,8 @@ class PlayerManager(
 
     private val _sleepEndsAt = MutableStateFlow<Long?>(null)
     val sleepEndsAt: StateFlow<Long?> = _sleepEndsAt.asStateFlow()
+    private val _sleepEndOfTrack = MutableStateFlow(false)
+    val sleepEndOfTrack: StateFlow<Boolean> = _sleepEndOfTrack.asStateFlow()
     private var sleepJob: Job? = null
     private var headroom = 1f
     private var rgFactor = 1f
@@ -85,9 +99,10 @@ class PlayerManager(
             override fun onEvents(p: Player, events: Player.Events) { publish() }
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                fadeInStart = android.os.SystemClock.uptimeMillis()
                 mediaItem?.mediaId?.let { id ->
                     scope.launch {
-                        db.history().upsert(PlaybackHistoryEntity(mediaId = id, playbackPosition = 0, lastPlayed = System.currentTimeMillis()))
+                        db.history().record(id, System.currentTimeMillis())
                     }
                 }
                 saveQueueState()
@@ -102,9 +117,17 @@ class PlayerManager(
                 applyBitPerfect()
             }
 
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM && _sleepEndOfTrack.value) {
+                    _sleepEndOfTrack.value = false
+                    player.pauseAtEndOfMediaItems = false
+                }
+            }
             override fun onIsPlayingChanged(isPlaying: Boolean) { if (!isPlaying) saveQueueState() }
         })
         eq.attach(player.audioSessionId)
+        applyDsp()
+        scope.launch(Dispatchers.Main) { while (true) { delay(140); runCatching { housekeeping() } } }
     }
 
     private fun publish() {
@@ -234,6 +257,24 @@ class PlayerManager(
         publish()
     }
 
+    fun moveInQueue(from: Int, to: Int) {
+        if (from !in queueItems.indices || to !in queueItems.indices || from == to) return
+        queueItems = queueItems.toMutableList().apply { add(to, removeAt(from)) }
+        player.moveMediaItem(from, to)
+        publish()
+    }
+
+    /** Remove everything except the track that is playing. */
+    fun clearQueue() {
+        val cur = player.currentMediaItemIndex
+        if (cur !in queueItems.indices) return
+        val keep = queueItems[cur]
+        player.removeMediaItems(cur + 1, player.mediaItemCount)
+        if (cur > 0) player.removeMediaItems(0, cur)
+        queueItems = listOf(keep)
+        publish()
+    }
+
     fun jumpTo(i: Int) { player.seekTo(i, 0L); player.play() }
 
     fun toggle() {
@@ -294,13 +335,65 @@ class PlayerManager(
     fun seekTo(ms: Long) { player.seekTo(ms) }
 
     private var rampJob: Job? = null
-    private fun target() = if (prefs.bitPerfect) 1f else (prefs.playerVolume * headroom * rgFactor).coerceIn(0f, 1f)
+    private fun target() = if (prefs.bitPerfect) 1f else (prefs.playerVolume * headroom * rgFactor * fadeFactor).coerceIn(0f, 1f)
+
+    /** Apply the 10-band DSP settings (disabled in bit-perfect mode so the signal stays untouched). */
+    fun applyDsp() { dsp.setParams(prefs.dspOn && !prefs.bitPerfect, prefs.dspPreamp, prefs.dspGains()) }
+
+    fun setDsp(on: Boolean, preamp: Float, gains: FloatArray) {
+        prefs.dspOn = on; prefs.dspPreamp = preamp; prefs.setDspGains(gains)
+        applyDsp()
+    }
+
+    /** Runs ~7x per second: fade out/in around track changes (crossfade) and scrobbling progress. */
+    private fun housekeeping() {
+        val st = _state.value
+        val playing = player.isPlaying
+        val dur = player.duration
+        val pos = player.currentPosition
+        scrobbler.tick(st.current, pos, playing, if (dur > 0) dur else (st.current?.duration ?: 0L))
+        val cf = prefs.crossfadeSec * 1000L
+        var f = 1f
+        if (playing && cf > 0 && dur > cf * 2) {
+            val hasNext = player.hasNextMediaItem() || player.repeatMode == Player.REPEAT_MODE_ALL
+            val rem = dur - pos
+            if (hasNext && rem <= cf && player.repeatMode != Player.REPEAT_MODE_ONE) f = (rem.toFloat() / cf).coerceIn(0f, 1f)
+            val sinceStart = android.os.SystemClock.uptimeMillis() - fadeInStart
+            if (sinceStart in 0 until cf) f = minOf(f, (sinceStart.toFloat() / cf).coerceIn(0.05f, 1f))
+        }
+        if (kotlin.math.abs(f - fadeFactor) > 0.02f || (f == 1f && fadeFactor != 1f)) {
+            fadeFactor = f
+            if (!prefs.bitPerfect) player.volume = target()
+        }
+    }
 
     /** Match the USB DAC mixer to the current track (Android 14+); older versions only get the high-quality settings. */
+    /** Label/value pairs describing the audio actually being decoded. */
+    fun audioInfo(): List<Pair<String, String>> {
+        val f = player.audioFormat ?: return emptyList()
+        fun ok(v: Int) = v != androidx.media3.common.Format.NO_VALUE && v > 0
+        val enc = when (f.pcmEncoding) {
+            androidx.media3.common.C.ENCODING_PCM_16BIT -> "16-bit"
+            androidx.media3.common.C.ENCODING_PCM_24BIT -> "24-bit"
+            androidx.media3.common.C.ENCODING_PCM_32BIT -> "32-bit"
+            androidx.media3.common.C.ENCODING_PCM_FLOAT -> "32-bit float"
+            else -> null
+        }
+        return listOfNotNull(
+            f.sampleMimeType?.let { "Codec" to it.substringAfter('/') },
+            if (ok(f.sampleRate)) "Sample rate" to "${f.sampleRate} Hz" else null,
+            if (ok(f.channelCount)) "Kanal" to f.channelCount.toString() else null,
+            if (ok(f.averageBitrate)) "Bitrate" to "${f.averageBitrate / 1000} kbps" else null,
+            enc?.let { "Bit depth" to it },
+            "Mode" to if (prefs.bitPerfect) "Bit-perfect" else "Standar"
+        )
+    }
+
     fun applyBitPerfect() { dac.apply(player.audioFormat?.sampleRate ?: -1) }
 
     /** Called when the bit-perfect switch changes: drop/restore effects, volume scaling and the DAC mixer mode. */
     fun onBitPerfectChanged() {
+        applyDsp()
         eq.attach(player.audioSessionId)
         rgFactor = if (prefs.replayGain && !prefs.bitPerfect) readReplayGain(player.currentTracks) else 1f
         applyVolume()
@@ -355,7 +448,7 @@ class PlayerManager(
     }
 
     fun startSleepTimer(minutes: Int) {
-        sleepJob?.cancel()
+        cancelSleepTimer()
         val ms = minutes * 60_000L
         _sleepEndsAt.value = System.currentTimeMillis() + ms
         sleepJob = scope.launch {
@@ -365,7 +458,18 @@ class PlayerManager(
         }
     }
 
-    fun cancelSleepTimer() { sleepJob?.cancel(); _sleepEndsAt.value = null }
+    /** Pause when the current track finishes. */
+    fun startSleepAtTrackEnd() {
+        cancelSleepTimer()
+        _sleepEndOfTrack.value = true
+        player.pauseAtEndOfMediaItems = true
+    }
+
+    fun cancelSleepTimer() {
+        sleepJob?.cancel(); _sleepEndsAt.value = null
+        _sleepEndOfTrack.value = false
+        player.pauseAtEndOfMediaItems = false
+    }
 
     /** Playback restoration: reload the last queue (paused) after the app restarts. */
     suspend fun restore() {

@@ -1,5 +1,6 @@
 package com.nexus.media.data.local.entities
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -44,5 +45,29 @@ data class PlaybackHistoryEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val mediaId: String,
     val playbackPosition: Long,
-    val lastPlayed: Long
+    val lastPlayed: Long,
+    @ColumnInfo(defaultValue = "0") val playCount: Int = 0
+)
+
+@Entity(tableName = "favorites")
+data class FavoriteEntity(
+    @PrimaryKey val mediaId: String,
+    val addedAt: Long
+)
+
+data class MediaSignature(
+    val id: String, val uri: String, val size: Long, val dateAdded: Long,
+    val title: String, val artist: String, val album: String, val duration: Long, val genre: String
+) {
+    fun sameAs(e: MediaEntity) = uri == e.uri && size == e.size && dateAdded == e.dateAdded &&
+        title == e.title && artist == e.artist && album == e.album && duration == e.duration && genre == e.genre
+}
+
+@Entity(tableName = "tag_overrides")
+data class TagOverrideEntity(
+    @PrimaryKey val mediaId: String,
+    val title: String,
+    val artist: String,
+    val album: String,
+    val genre: String
 )

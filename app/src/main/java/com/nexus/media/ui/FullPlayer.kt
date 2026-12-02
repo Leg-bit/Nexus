@@ -84,6 +84,10 @@ import com.nexus.media.data.local.entities.MediaEntity
 import com.nexus.media.di.AppContainer
 import com.nexus.media.player.PlayerUiState
 import com.nexus.media.player.audio.LyricLine
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import com.nexus.media.player.audio.LyricsTranslator
 import com.nexus.media.player.audio.TrResult
 import com.nexus.media.player.audio.LyricsRepository
@@ -107,6 +111,7 @@ private fun FullPlayerContent(c: AppContainer, onClose: () -> Unit) {
     val ctx = LocalContext.current
     val st by c.player.state.collectAsState()
     val sleepEnds by c.player.sleepEndsAt.collectAsState()
+    val sleepEot by c.player.sleepEndOfTrack.collectAsState()
     val item = st.current
     var mode by remember { mutableStateOf(c.prefs.playerMode) }
     var sheet by remember { mutableStateOf<String?>(null) }
@@ -185,8 +190,16 @@ private fun FullPlayerContent(c: AppContainer, onClose: () -> Unit) {
                                         CoverArt(track, st.isPlaying, accent, halfSide / 0.92f)
                                         Spacer(Modifier.height(14.dp))
                                         TranslateControl(c, accent)
+                                        var off by remember(track.id) { mutableStateOf(c.prefs.lyricsOffset(track.id)) }
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            TextButton(onClick = { off -= 250; c.prefs.setLyricsOffset(track.id, off) }) { Text("−", color = Color.White) }
+                                            Text("Lirik ${"%+.2f".format(off / 1000f)}s", color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.bodySmall)
+                                            TextButton(onClick = { off += 250; c.prefs.setLyricsOffset(track.id, off) }) { Text("+", color = Color.White) }
+                                        }
                                     }
-                                    LyricsView(track, pos, c, accent, Modifier.weight(1f).fillMaxHeight())
+                                    var offMs by remember(track.id) { mutableStateOf(c.prefs.lyricsOffset(track.id)) }
+                                    offMs = c.prefs.lyricsOffset(track.id)
+                                    LyricsView(track, pos + offMs, c, accent, Modifier.weight(1f).fillMaxHeight())
                                 }
                                 "compact" -> CompactView(st, c, accent, Modifier.fillMaxSize())
                                 "visual" -> VisualizerView(c, accent, Modifier.fillMaxSize())
@@ -246,9 +259,15 @@ private fun FullPlayerContent(c: AppContainer, onClose: () -> Unit) {
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                         BounceIconButton(onClick = { sheet = "queue" }) { Icon(Icons.Rounded.QueueMusic, "Antrian", tint = Color.White) }
-                        BounceIconButton(onClick = { sheet = "sleep" }) {
-                            Icon(Icons.Rounded.Bedtime, "Sleep timer", tint = if (sleepEnds != null) accent else Color.White)
+                        val favIds by c.favoriteIds.collectAsState()
+                        val isFav = st.current?.id?.let { it in favIds } == true
+                        BounceIconButton(onClick = { st.current?.let { c.toggleFavorite(it.id) } }) {
+                            Icon(if (isFav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, "Favorit", tint = if (isFav) accent else Color.White)
                         }
+                        BounceIconButton(onClick = { sheet = "sleep" }) {
+                            Icon(Icons.Rounded.Bedtime, "Sleep timer", tint = if (sleepEnds != null || sleepEot) accent else Color.White)
+                        }
+                        BounceIconButton(onClick = { sheet = "info" }) { Icon(Icons.Rounded.Info, "Info audio", tint = Color.White) }
                         BounceIconButton(onClick = { sheet = "eq" }) { Icon(Icons.Rounded.Equalizer, "Equalizer", tint = Color.White) }
                     }
                     }
@@ -259,7 +278,10 @@ private fun FullPlayerContent(c: AppContainer, onClose: () -> Unit) {
 
     when (sheet) {
         "queue" -> GlassSheet(onDismiss = { sheet = null }) {
-            Text("Antrian (${st.queue.size})", Modifier.padding(horizontal = 20.dp, vertical = 8.dp), style = MaterialTheme.typography.titleMedium)
+            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Antrian (${st.queue.size})", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                if (st.queue.size > 1) TextButton(onClick = { c.player.clearQueue() }) { Text("Kosongkan") }
+            }
             val ls = rememberLazyListState(initialFirstVisibleItemIndex = st.currentIndex.coerceAtLeast(0))
             LazyColumn(Modifier.heightIn(max = 480.dp), state = ls) {
                 itemsIndexed(st.queue) { i, m ->
@@ -268,24 +290,43 @@ private fun FullPlayerContent(c: AppContainer, onClose: () -> Unit) {
                             Text(m.title, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (i == st.currentIndex) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
                             Text(m.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
+                        IconButton(enabled = i > 0, onClick = { c.player.moveInQueue(i, i - 1) }) { Icon(Icons.Rounded.KeyboardArrowUp, "Naik") }
+                        IconButton(enabled = i < st.queue.lastIndex, onClick = { c.player.moveInQueue(i, i + 1) }) { Icon(Icons.Rounded.KeyboardArrowDown, "Turun") }
                         IconButton(onClick = { c.player.removeAt(i) }) { Icon(Icons.Rounded.Close, "Hapus") }
                     }
                 }
             }
         }
         "eq" -> EqualizerSheet(c) { sheet = null }
+        "info" -> GlassSheet(onDismiss = { sheet = null }) {
+            val cur = st.current
+            Text("Info audio", Modifier.padding(horizontal = 20.dp, vertical = 8.dp), style = MaterialTheme.typography.titleMedium)
+            val rows = listOfNotNull(
+                cur?.let { "Berkas" to (it.mimeType.ifBlank { "-" }) },
+                cur?.let { "Ukuran" to "%.1f MB".format(it.size / 1048576.0) },
+                cur?.let { "Folder" to it.folderPath }
+            ) + c.player.audioInfo()
+            rows.forEach { (k, v) ->
+                Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp)) {
+                    Text(k, Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(v, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+        }
         "sleep" -> GlassAlertDialog(
             onDismissRequest = { sheet = null },
             title = { Text("Sleep timer") },
             text = {
                 Column {
+                    Text("Akhir lagu ini", Modifier.fillMaxWidth().clickable { c.player.startSleepAtTrackEnd(); sheet = null }.padding(vertical = 12.dp))
                     listOf(15, 30, 45, 60, 90).forEach { m ->
                         Text("$m menit", Modifier.fillMaxWidth().clickable { c.player.startSleepTimer(m); sheet = null }.padding(vertical = 12.dp))
                     }
                 }
             },
             confirmButton = {
-                if (sleepEnds != null) TextButton(onClick = { c.player.cancelSleepTimer(); sheet = null }) { Text("Matikan timer") }
+                if (sleepEnds != null || sleepEot) TextButton(onClick = { c.player.cancelSleepTimer(); sheet = null }) { Text("Matikan timer") }
             },
             dismissButton = { TextButton(onClick = { sheet = null }) { Text("Tutup") } }
         )
@@ -673,7 +714,7 @@ private fun LyricsView(item: MediaEntity, posMs: Long, c: AppContainer, accent: 
                 ) {
                     parts.forEachIndexed { k, line ->
                         Text(
-                            line,
+                            if (active && k == 0 && synced && !ui.estimated) karaoke(l, line, lines.getOrNull(i + 1)?.timeMs, posMs, tr.lines == null) else AnnotatedString(line),
                             modifier = Modifier.fillMaxWidth(),
                             color = Color.White.copy(alpha = if (k == 0) 1f else 0.7f),
                             fontSize = if (k == 0) 21.sp else 15.sp,
@@ -717,54 +758,94 @@ private fun LyricsView(item: MediaEntity, posMs: Long, c: AppContainer, accent: 
 
 @Composable
 private fun VisualizerView(c: AppContainer, accent: Color, modifier: Modifier) {
-    val ctx = LocalContext.current
-    var granted by remember {
-        mutableStateOf(androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED)
+    // spectrum comes from the in-line DSP tap: no RECORD_AUDIO permission, also works in bit-perfect mode
+    DisposableEffect(Unit) {
+        c.player.dsp.spectrumOn = true
+        onDispose { c.player.dsp.spectrumOn = false; c.visualizer.feed(FloatArray(com.nexus.media.player.audio.VisualizerManager.BARS)) }
     }
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
-    if (c.prefs.bitPerfect) {
-        Box(modifier, contentAlignment = Alignment.Center) {
-            Text("Visualizer dimatikan saat mode bit-perfect aktif, karena efek audio akan mengubah jalur suara.", color = Color.White, textAlign = TextAlign.Center, modifier = Modifier.padding(16.dp))
+    val n = com.nexus.media.player.audio.VisualizerManager.BARS
+    val sm = remember { FloatArray(n) }
+    var frame by remember { mutableIntStateOf(0) }
+    var style by remember { mutableIntStateOf(0) }   // 0 bars, 1 mirrored, 2 circular
+    LaunchedEffect(Unit) {
+        while (true) {
+            withFrameNanos { it }
+            val raw = c.visualizer.bars.value
+            for (i in 0 until n) sm[i] = maxOf(raw.getOrElse(i) { 0f }, sm[i] * 0.90f)
+            frame++
         }
-    } else if (!granted) {
-        Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-            Text("Visualizer membaca spektrum lagu yang sedang diputar, jadi Android meminta izin audio.", color = Color.White, textAlign = TextAlign.Center, modifier = Modifier.padding(16.dp))
-            Button(onClick = { launcher.launch(android.Manifest.permission.RECORD_AUDIO) }, colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color.White)) { Text("Izinkan") }
-        }
-    } else {
-        DisposableEffect(Unit) {
-            c.visualizer.start(c.player.player.audioSessionId)
-            onDispose { c.visualizer.stop() }
-        }
-        val n = com.nexus.media.player.audio.VisualizerManager.BARS
-        val sm = remember { FloatArray(n) }
-        var frame by remember { mutableIntStateOf(0) }
-        LaunchedEffect(Unit) {
-            while (true) {
-                withFrameNanos { it }
-                val raw = c.visualizer.bars.value
-                for (i in 0 until n) sm[i] = maxOf(raw.getOrElse(i) { 0f }, sm[i] * 0.90f)
-                frame++
+    }
+    val top = remember(accent) { lerp(accent, Color.White, 0.6f) }
+    Canvas(modifier.clickable { style = (style + 1) % 3 }) {
+        val f = frame
+        when (style) {
+            0 -> {
+                val gap = 4.dp.toPx()
+                val bw = (size.width - gap * (n - 1)) / n
+                for (i in 0 until n) {
+                    val h = (sm[i].coerceIn(0f, 1f) * size.height * 0.9f).coerceAtLeast(4.dp.toPx())
+                    val x = i * (bw + gap)
+                    drawRoundRect(
+                        brush = Brush.verticalGradient(listOf(top, accent), startY = size.height - h, endY = size.height),
+                        topLeft = Offset(x, size.height - h), size = androidx.compose.ui.geometry.Size(bw, h),
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(bw / 2)
+                    )
+                }
             }
-        }
-        val top = remember(accent) { lerp(accent, Color.White, 0.6f) }
-        Canvas(modifier) {
-            val f = frame
-            val gap = 4.dp.toPx()
-            val bw = (size.width - gap * (n - 1)) / n
-            for (i in 0 until n) {
-                val h = (sm[i].coerceIn(0f, 1f) * size.height * 0.9f).coerceAtLeast(4.dp.toPx())
-                val x = i * (bw + gap)
-                drawRoundRect(
-                    brush = Brush.verticalGradient(listOf(top, accent), startY = size.height - h, endY = size.height),
-                    topLeft = Offset(x, size.height - h), size = androidx.compose.ui.geometry.Size(bw, h),
-                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(bw / 2)
-                )
+            1 -> {
+                val gap = 4.dp.toPx()
+                val bw = (size.width - gap * (n - 1)) / n
+                for (i in 0 until n) {
+                    val h = (sm[i].coerceIn(0f, 1f) * size.height * 0.8f).coerceAtLeast(4.dp.toPx())
+                    drawRoundRect(
+                        color = if (i % 2 == 0) top else accent,
+                        topLeft = Offset(i * (bw + gap), (size.height - h) / 2), size = androidx.compose.ui.geometry.Size(bw, h),
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(bw / 2)
+                    )
+                }
+            }
+            else -> {
+                val cx = size.width / 2; val cy = size.height / 2
+                val r0 = minOf(cx, cy) * 0.45f
+                val maxLen = minOf(cx, cy) * 0.5f
+                for (i in 0 until n * 2) {
+                    val v = sm[if (i < n) i else 2 * n - 1 - i].coerceIn(0f, 1f)
+                    val ang = (i.toDouble() / (n * 2)) * 2 * Math.PI - Math.PI / 2
+                    val len = 4.dp.toPx() + v * maxLen
+                    val dx = Math.cos(ang).toFloat(); val dy = Math.sin(ang).toFloat()
+                    drawLine(
+                        color = if (i % 2 == 0) top else accent, strokeWidth = 4.dp.toPx(),
+                        start = Offset(cx + dx * r0, cy + dy * r0), end = Offset(cx + dx * (r0 + len), cy + dy * (r0 + len)),
+                        cap = androidx.compose.ui.graphics.StrokeCap.Round
+                    )
+                }
             }
         }
     }
 }
 
+/** Karaoke fill: per word when the file has enhanced-LRC word tags, otherwise a sweep across the line. */
+private fun karaoke(l: LyricLine, text: String, nextMs: Long?, pos: Long, useWords: Boolean): AnnotatedString {
+    val lit = SpanStyle(color = Color.White)
+    val dim = SpanStyle(color = Color.White.copy(alpha = 0.42f))
+    return buildAnnotatedString {
+        if (useWords && l.words.isNotEmpty()) {
+            l.words.forEachIndexed { i, w ->
+                val end = l.words.getOrNull(i + 1)?.timeMs ?: (nextMs ?: (w.timeMs + 600))
+                val frac = ((pos - w.timeMs).toFloat() / (end - w.timeMs).coerceAtLeast(1)).coerceIn(0f, 1f)
+                val n = (w.text.length * frac).toInt()
+                withStyle(lit) { append(w.text.take(n)) }
+                withStyle(dim) { append(w.text.drop(n)) }
+            }
+        } else {
+            val dur = ((nextMs ?: (l.timeMs + 4000)) - l.timeMs).coerceIn(800L, 8000L)
+            val frac = ((pos - l.timeMs).toFloat() / dur).coerceIn(0f, 1f)
+            val n = (text.length * frac).toInt()
+            withStyle(lit) { append(text.take(n)) }
+            withStyle(dim) { append(text.drop(n)) }
+        }
+    }
+}
 
 private fun langName(code: String): String =
     java.util.Locale(code).getDisplayLanguage(java.util.Locale.getDefault()).replaceFirstChar { it.uppercase() }

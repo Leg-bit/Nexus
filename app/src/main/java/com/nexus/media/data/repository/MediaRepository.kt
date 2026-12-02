@@ -44,7 +44,11 @@ class MediaRepository(
                 for (t in prefs.customFolders.value) {
                     runCatching { list += scanner.scanTree(Uri.parse(t)) }
                 }
-                db.media().replaceAll(list.distinctBy { it.id })
+                val ov = db.tags().all().associateBy { it.mediaId }
+                val merged = list.distinctBy { it.id }.map { e ->
+                    ov[e.id]?.let { o -> e.copy(title = o.title, artist = o.artist, album = o.album, genre = o.genre) } ?: e
+                }
+                db.media().sync(merged)
             } catch (e: Exception) {
                 // keep the previous index when a scan fails
             } finally {

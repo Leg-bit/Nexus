@@ -1,33 +1,28 @@
 package com.nexus.media.core.permissions
 
 import android.Manifest
+import android.app.Activity
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.content.ContextCompat
 
+/** Audio-only app: only READ_MEDIA_AUDIO (API 33+) / READ_EXTERNAL_STORAGE (<=32) grants library access. */
 object MediaPermissions {
-    fun required(): Array<String> = when {
-        Build.VERSION.SDK_INT >= 34 -> arrayOf(
-            Manifest.permission.READ_MEDIA_AUDIO,
-            Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED, Manifest.permission.POST_NOTIFICATIONS
-        )
-        Build.VERSION.SDK_INT >= 33 -> arrayOf(
-            Manifest.permission.READ_MEDIA_AUDIO, Manifest.permission.POST_NOTIFICATIONS
-        )
-        else -> arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
-    }
+    private val audioPermission: String
+        get() = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO
+        else Manifest.permission.READ_EXTERNAL_STORAGE
+
+    fun required(): Array<String> =
+        if (Build.VERSION.SDK_INT >= 33) arrayOf(audioPermission, Manifest.permission.POST_NOTIFICATIONS)
+        else arrayOf(audioPermission)
 
     private fun granted(ctx: Context, p: String) =
         ContextCompat.checkSelfPermission(ctx, p) == PackageManager.PERMISSION_GRANTED
 
-    /** Full access, or (Android 14+) partial access selected by the user. */
-    fun hasMedia(ctx: Context): Boolean = when {
-        Build.VERSION.SDK_INT >= 34 ->
-            granted(ctx, Manifest.permission.READ_MEDIA_AUDIO) ||
-                granted(ctx, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
-        Build.VERSION.SDK_INT >= 33 ->
-            granted(ctx, Manifest.permission.READ_MEDIA_AUDIO)
-        else -> granted(ctx, Manifest.permission.READ_EXTERNAL_STORAGE)
-    }
+    fun hasMedia(ctx: Context): Boolean = granted(ctx, audioPermission)
+
+    /** True when the system will no longer show the dialog (permanent denial). */
+    fun isPermanentlyDenied(activity: Activity): Boolean =
+        !granted(activity, audioPermission) && !activity.shouldShowRequestPermissionRationale(audioPermission)
 }

@@ -55,6 +55,38 @@ class UserPreferences(context: Context) {
         sp.edit().putInt("f_min", f.minDurationSec).putString("f_kw", f.excludeKeywords).putBoolean("f_music", f.onlyMusic).apply()
     }
 
+    var crossfadeSec: Int
+        get() = sp.getInt("crossfade", 0)
+        set(v) = sp.edit().putInt("crossfade", v).apply()
+
+    var dspOn: Boolean
+        get() = sp.getBoolean("dsp_on", false)
+        set(v) = sp.edit().putBoolean("dsp_on", v).apply()
+    var dspPreamp: Float
+        get() = sp.getFloat("dsp_pre", 0f)
+        set(v) = sp.edit().putFloat("dsp_pre", v).apply()
+    fun dspGains(): FloatArray {
+        val l = (sp.getString("dsp_gains", "") ?: "").split(",").mapNotNull { it.toFloatOrNull() }
+        return FloatArray(10) { l.getOrElse(it) { 0f } }
+    }
+    fun setDspGains(g: FloatArray) = sp.edit().putString("dsp_gains", g.joinToString(",")).apply()
+
+    fun lyricsOffset(id: String): Long = sp.getLong("lyr_off_$id", 0L)
+    fun setLyricsOffset(id: String, ms: Long) = sp.edit().putLong("lyr_off_$id", ms).apply()
+
+    var lbToken: String
+        get() = sp.getString("lb_token", "") ?: ""
+        set(v) = sp.edit().putString("lb_token", v.trim()).apply()
+    var lfmKey: String
+        get() = sp.getString("lfm_key", "") ?: ""
+        set(v) = sp.edit().putString("lfm_key", v.trim()).apply()
+    var lfmSecret: String
+        get() = sp.getString("lfm_secret", "") ?: ""
+        set(v) = sp.edit().putString("lfm_secret", v.trim()).apply()
+    var lfmSession: String
+        get() = sp.getString("lfm_session", "") ?: ""
+        set(v) = sp.edit().putString("lfm_session", v).apply()
+
     var onlineLyrics: Boolean
         get() = sp.getBoolean("online_lyrics", true)
         set(v) = sp.edit().putBoolean("online_lyrics", v).apply()

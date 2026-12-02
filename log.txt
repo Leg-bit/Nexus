@@ -1,0 +1,18 @@
+build	Prepare signing key	﻿2026-11-30T09:51:49.5534238Z ##[group]Run if [ -z "$KEYSTORE_BASE64" ]; then echo "KEYSTORE_BASE64 secret belum diisi - jalankan setup-signing.sh dulu"; exit 1; fi
+build	Prepare signing key	2026-11-30T09:51:49.5535030Z ^[[36;1mif [ -z "$KEYSTORE_BASE64" ]; then echo "KEYSTORE_BASE64 secret belum diisi - jalankan setup-signing.sh dulu"; exit 1; fi^[[0m
+build	Prepare signing key	2026-11-30T09:51:49.5535590Z ^[[36;1mecho "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/nexus.jks"^[[0m
+build	Prepare signing key	2026-11-30T09:51:49.5565717Z shell: /usr/bin/bash -e {0}
+build	Prepare signing key	2026-11-30T09:51:49.5565990Z env:
+build	Prepare signing key	2026-11-30T09:51:49.5566296Z   JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+build	Prepare signing key	2026-11-30T09:51:49.5566751Z   JAVA_HOME_17_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+build	Prepare signing key	2026-11-30T09:51:49.5567136Z   GRADLE_ACTION_ID: gradle/actions/setup-gradle
+build	Prepare signing key	2026-11-30T09:51:49.5567438Z   GRADLE_USER_HOME: /home/runner/.gradle
+build	Prepare signing key	2026-11-30T09:51:49.5567722Z   GRADLE_BUILD_ACTION_SETUP_COMPLETED: true
+build	Prepare signing key	2026-11-30T09:51:49.5568021Z   GRADLE_BUILD_ACTION_CACHE_RESTORED: true
+build	Prepare signing key	2026-11-30T09:51:49.5568417Z   DEVELOCITY_INJECTION_INIT_SCRIPT_NAME: gradle-actions.inject-develocity.init.gradle
+build	Prepare signing key	2026-11-30T09:51:49.5569155Z   DEVELOCITY_INJECTION_CUSTOM_VALUE: gradle-actions
+build	Prepare signing key	2026-11-30T09:51:49.5569460Z   GITHUB_DEPENDENCY_GRAPH_ENABLED: false
+build	Prepare signing key	2026-11-30T09:51:49.5569741Z   KEYSTORE_BASE64: 
+build	Prepare signing key	2026-11-30T09:51:49.5569959Z ##[endgroup]
+build	Prepare signing key	2026-11-30T09:51:49.5616371Z KEYSTORE_BASE64 secret belum diisi - jalankan setup-signing.sh dulu
+build	Prepare signing key	2026-11-30T09:51:49.5620457Z ##[error]Process completed with exit code 1.
