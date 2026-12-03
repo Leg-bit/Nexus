@@ -1,5 +1,7 @@
 package com.nexus.media.features
 
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.draw.clip
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -22,7 +24,7 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import com.nexus.media.data.local.entities.MediaEntity
 import com.nexus.media.ui.*
-import com.nexus.media.core.theme.ElectricBlue
+import com.nexus.media.core.theme.Accent
 import com.nexus.media.data.remote.OnlineSong
 import com.nexus.media.data.remote.SupabaseSongs
 import kotlinx.coroutines.launch
@@ -66,12 +68,12 @@ private fun ServiceChips(query: String) {
     Text(
         if (query.isBlank()) "Buka layanan musik" else "Cari \"${query.trim()}\" di:",
         style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
     )
-    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    LazyRow(Modifier.nestedScroll(NoPagerChain), contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         items(services) { s ->
             Row(
-                Modifier.glass(RoundedCornerShape(50), 1f, s.color).clickable { openService(ctx, s, query) }
+                Modifier.glass(RoundedCornerShape(50)).clickable { openService(ctx, s, query) }
                     .padding(horizontal = 14.dp, vertical = 9.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -89,6 +91,7 @@ private val formats = listOf<Pair<String?, String>>(null to "Semua", "flac" to "
 @Composable
 private fun FormatChips(selected: String?, onSelect: (String?) -> Unit) {
     LazyRow(
+        Modifier.nestedScroll(NoPagerChain),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -96,9 +99,10 @@ private fun FormatChips(selected: String?, onSelect: (String?) -> Unit) {
             val on = key == selected
             Text(
                 label, fontSize = 13.sp, fontWeight = FontWeight.Medium,
-                color = if (on) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f),
-                modifier = Modifier.glass(RoundedCornerShape(50), if (on) 1.8f else 0.8f, if (on) ElectricBlue else Color.White)
-                    .clickable { onSelect(key) }.padding(horizontal = 16.dp, vertical = 7.dp)
+                color = if (on) MaterialTheme.colorScheme.background else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.clip(RoundedCornerShape(50))
+                    .background(if (on) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.surfaceVariant)
+                    .clickable { onSelect(key) }.padding(horizontal = 16.dp, vertical = 8.dp)
             )
         }
     }
@@ -114,11 +118,10 @@ private fun SkeletonRow() {
         ), label = "a"
     )
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 3.dp)
-            .glass(RoundedCornerShape(18.dp), 0.5f).padding(10.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(Modifier.size(52.dp).background(MaterialTheme.colorScheme.onBackground.copy(alpha = a * 0.4f), RoundedCornerShape(12.dp)))
+        Box(Modifier.size(48.dp).background(MaterialTheme.colorScheme.onBackground.copy(alpha = a * 0.4f), RoundedCornerShape(8.dp)))
         Spacer(Modifier.width(12.dp))
         Column {
             Box(Modifier.width(160.dp).height(14.dp).background(MaterialTheme.colorScheme.onBackground.copy(alpha = a * 0.4f), RoundedCornerShape(7.dp)))
@@ -195,15 +198,13 @@ private fun OnlineRow(song: OnlineSong, playing: Boolean, onClick: () -> Unit) {
     val item = song.media
     var menu by remember { mutableStateOf(false) }
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 3.dp)
-            .glass(RoundedCornerShape(18.dp), 0.6f).clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 6.dp),
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box {
-            Thumb(item, Modifier.size(52.dp))
+            Thumb(item, Modifier.size(48.dp), RoundedCornerShape(8.dp))
             if (playing) Box(
-                Modifier.size(52.dp).background(Color(0x99000000), RoundedCornerShape(12.dp)),
+                Modifier.size(48.dp).background(Color(0x99000000), RoundedCornerShape(8.dp)),
                 contentAlignment = Alignment.Center
             ) { PlayingBars(MaterialTheme.colorScheme.primary) }
         }
@@ -222,9 +223,9 @@ private fun OnlineRow(song: OnlineSong, playing: Boolean, onClick: () -> Unit) {
                 if (song.badge.isNotEmpty()) {
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        song.badge, fontSize = 10.sp, maxLines = 1, color = MaterialTheme.colorScheme.onBackground,
-                        modifier = Modifier.glass(RoundedCornerShape(6.dp), 1.6f, if (song.lossless) ElectricBlue else Color.White)
-                            .padding(horizontal = 6.dp, vertical = 1.dp)
+                        song.badge, fontSize = 11.sp, maxLines = 1,
+                        color = if (song.lossless) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.glass(RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 2.dp)
                     )
                 }
             }

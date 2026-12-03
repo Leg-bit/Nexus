@@ -15,7 +15,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
-/** One-line seek bar:  0:42 ━━━━●━━━━━━ 3:15  (times sit inside the row, thin track, glowing thumb). */
+/** One-line seek bar:  0:42 ━━━━●━━━━━━ 3:15  (times sit inside the row, thin track, plain thumb). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SeekRow(pos: Long, dur: Long, accent: Color, onSeek: (Long) -> Unit, modifier: Modifier = Modifier) {
@@ -35,7 +35,7 @@ fun SeekRow(pos: Long, dur: Long, accent: Color, onSeek: (Long) -> Unit, modifie
             valueRange = 0f..max,
             modifier = Modifier.weight(1f),
             thumb = {
-                Box(Modifier.size(14.dp).glowCircle(accent, 8.dp, 0.9f).clip(CircleShape).background(Color.White))
+                Box(Modifier.size(12.dp).clip(CircleShape).background(Color.White))
             },
             track = { st ->
                 val f = (st.value / max).coerceIn(0f, 1f)

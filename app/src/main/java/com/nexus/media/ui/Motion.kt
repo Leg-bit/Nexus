@@ -21,7 +21,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 fun BounceIconButton(onClick: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     val src = remember { MutableInteractionSource() }
     val pressed by src.collectIsPressedAsState()
-    val s by animateFloatAsState(if (pressed) 0.78f else 1f, spring(dampingRatio = 0.4f, stiffness = 500f), label = "bounce")
+    val s by animateFloatAsState(if (pressed) 0.92f else 1f, androidx.compose.animation.core.tween(90), label = "bounce")
     IconButton(
         onClick = onClick,
         modifier = modifier.graphicsLayer { scaleX = s; scaleY = s },
@@ -39,7 +39,7 @@ fun BounceFilledIconButton(
 ) {
     val src = remember { MutableInteractionSource() }
     val pressed by src.collectIsPressedAsState()
-    val s by animateFloatAsState(if (pressed) 0.86f else 1f, spring(dampingRatio = 0.4f, stiffness = 500f), label = "bounceF")
+    val s by animateFloatAsState(if (pressed) 0.94f else 1f, androidx.compose.animation.core.tween(90), label = "bounceF")
     FilledIconButton(
         onClick = onClick,
         modifier = modifier.graphicsLayer { scaleX = s; scaleY = s },

@@ -43,15 +43,15 @@ fun MiniPlayer(c: AppContainer, onExpand: () -> Unit) {
         exit = slideOutVertically(tween(250)) { it } + fadeOut(tween(250))
     ) {
         Box(
-            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)
-                .glass(RoundedCornerShape(26.dp), 1.5f, com.nexus.media.core.theme.ElectricBlue).clickable(onClick = onExpand)
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
+                .glass(RoundedCornerShape(16.dp)).clickable(onClick = onExpand)
         ) {
             Column {
                 Row(Modifier.padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Crossfade(targetState = item, modifier = Modifier.weight(1f), animationSpec = tween(300), label = "miniTrack") { t ->
                         if (t != null) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Thumb(t, Modifier.size(44.dp))
+                                Thumb(t, Modifier.size(44.dp), RoundedCornerShape(8.dp))
                                 Spacer(Modifier.width(10.dp))
                                 Column {
                                     Text(t.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
@@ -69,7 +69,7 @@ fun MiniPlayer(c: AppContainer, onExpand: () -> Unit) {
                     }
                     BounceIconButton(onClick = { c.player.next() }) { Icon(Icons.Rounded.SkipNext, "Berikutnya") }
                 }
-                LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp).height(2.dp), color = MaterialTheme.colorScheme.onBackground, trackColor = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.15f))
+                LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp).height(2.dp), color = MaterialTheme.colorScheme.primary, trackColor = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.15f))
             }
         }
     }

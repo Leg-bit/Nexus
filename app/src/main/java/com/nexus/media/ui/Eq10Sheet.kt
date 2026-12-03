@@ -35,7 +35,7 @@ fun Eq10Sheet(c: AppContainer, onDismiss: () -> Unit) {
     GlassSheet(onDismiss = onDismiss) {
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp).verticalScroll(rememberScrollState())) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Equalizer 10 band", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Text("Equalizer 10 band", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                 TextButton(onClick = { gains.indices.forEach { gains[it] = 0f }; pre = 0f; push() }) { Text("Reset") }
             }
             if (c.prefs.bitPerfect) {

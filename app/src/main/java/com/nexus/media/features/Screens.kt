@@ -39,34 +39,6 @@ import com.nexus.media.data.repository.sortMedia
 import com.nexus.media.ui.*
 
 @Composable
-private fun QuickCard(icon: ImageVector, title: String, sub: String, colors: List<Color>, modifier: Modifier, onClick: () -> Unit) {
-    Box(
-        modifier.glass(RoundedCornerShape(24.dp), 1f, colors.first())
-            .clickable(onClick = onClick)
-            .padding(16.dp)
-    ) {
-        Column {
-            Box(Modifier.size(40.dp).glass(CircleShape, 1.4f, colors.first()), contentAlignment = Alignment.Center) {
-                Icon(icon, null, tint = Color.White)
-            }
-            Spacer(Modifier.height(14.dp))
-            Text(title, fontWeight = FontWeight.Bold, color = Color.White)
-            Text(sub, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.75f))
-        }
-    }
-}
-
-private fun greeting(): String {
-    val h = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
-    return when {
-        h in 5..10 -> "Selamat pagi"
-        h in 11..14 -> "Selamat siang"
-        h in 15..17 -> "Selamat sore"
-        else -> "Selamat malam"
-    }
-}
-
-@Composable
 fun HomeScreen(vm: LibraryViewModel, nav: NavHostController) {
     val ctx = LocalContext.current
     val c = LocalContainer.current

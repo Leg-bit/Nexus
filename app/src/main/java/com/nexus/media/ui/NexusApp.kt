@@ -1,5 +1,8 @@
 package com.nexus.media.ui
 
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -61,7 +64,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.nexus.media.core.permissions.MediaPermissions
-import com.nexus.media.core.theme.ElectricBlue
+import com.nexus.media.core.theme.Accent
 import com.nexus.media.di.AppContainer
 import com.nexus.media.features.*
 import kotlinx.coroutines.delay
@@ -136,87 +139,21 @@ fun NexusApp(c: AppContainer) {
 @Composable
 private fun IntroOverlay(onDone: () -> Unit) {
     val appear = remember { Animatable(0f) }
-    val spin = remember { Animatable(0f) }
-    val arm = remember { Animatable(0f) }
-    val text = remember { Animatable(0f) }
     val exit = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
-        launch { spin.animateTo(900f, tween(2300, easing = LinearOutSlowInEasing)) }
-        launch { appear.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = 110f)) }
+        appear.animateTo(1f, tween(400))
         delay(500)
-        launch { arm.animateTo(1f, tween(650, easing = FastOutSlowInEasing)) }
-        delay(350)
-        launch { text.animateTo(1f, tween(800)) }
-        delay(1050)
-        exit.animateTo(1f, tween(520, easing = FastOutSlowInEasing))
+        exit.animateTo(1f, tween(300))
         onDone()
     }
-    val bg = Brush.verticalGradient(listOf(Color(0xFF241466), Color(0xFF0A1330), Color.Black))
     Box(
-        Modifier.fillMaxSize().graphicsLayer { alpha = 1f - exit.value }.background(bg).pointerInput(Unit) {},
+        Modifier.fillMaxSize().graphicsLayer { alpha = 1f - exit.value }.background(Color(0xFF141415)).pointerInput(Unit) {},
         contentAlignment = Alignment.Center
     ) {
-        Column(
-            Modifier.graphicsLayer {
-                val s = (0.4f + 0.6f * appear.value) * (1f + exit.value * 6f)
-                scaleX = s; scaleY = s
-                alpha = appear.value.coerceIn(0f, 1f)
-            },
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Box(Modifier.size(190.dp), contentAlignment = Alignment.Center) {
-                Box(Modifier.fillMaxSize(0.8f).glowCircle(Color(0xFF7B5CFF), 40.dp, 1f))
-                Canvas(Modifier.fillMaxSize(0.82f).rotate(spin.value)) {
-                    val r = size.minDimension / 2
-                    drawCircle(Color(0xFF0C0D14), r, center)
-                    var rr = r * 0.95f
-                    while (rr > r * 0.45f) {
-                        drawCircle(Color.White.copy(alpha = 0.06f), rr, center, style = Stroke(0.8.dp.toPx()))
-                        rr -= 3.dp.toPx()
-                    }
-                    drawCircle(
-                        brush = Brush.sweepGradient(listOf(Color(0xFF2EE6FF), Color(0xFF7B5CFF), Color(0xFFFF4FA3), Color(0xFF2EE6FF)), center),
-                        radius = r * 0.36f, center = center
-                    )
-                    val tri = Path().apply {
-                        moveTo(center.x - r * 0.10f, center.y - r * 0.14f)
-                        lineTo(center.x - r * 0.10f, center.y + r * 0.14f)
-                        lineTo(center.x + r * 0.15f, center.y)
-                        close()
-                    }
-                    drawPath(tri, Color.White)
-                    drawCircle(
-                        brush = Brush.sweepGradient(
-                            0f to Color.Transparent, 0.10f to Color.Transparent, 0.14f to Color.White.copy(alpha = 0.18f),
-                            0.18f to Color.Transparent, 1f to Color.Transparent, center = center
-                        ),
-                        radius = r, center = center
-                    )
-                }
-                Canvas(Modifier.fillMaxSize()) {
-                    val w = size.width
-                    val h = size.height
-                    val pivot = Offset(w * 0.92f, h * 0.08f)
-                    val rest = Offset(w * 0.94f, h * 0.80f)
-                    val on = Offset(w * 0.66f, h * 0.74f)
-                    val tip = Offset(rest.x + (on.x - rest.x) * arm.value, rest.y + (on.y - rest.y) * arm.value)
-                    drawLine(Color(0xFFD5D9E3), pivot, tip, 5.dp.toPx(), StrokeCap.Round)
-                    drawCircle(Color(0xFF8E94A3), 11.dp.toPx(), pivot)
-                    drawCircle(Color(0xFFB0B5C2), 6.dp.toPx(), tip)
-                }
-            }
-            Spacer(Modifier.height(26.dp))
-            Row {
-                "NEXUS".forEachIndexed { i, ch ->
-                    val a = (text.value * 7f - i).coerceIn(0f, 1f)
-                    Text(
-                        ch.toString(), fontSize = 34.sp, fontWeight = FontWeight.Black, color = Color.White,
-                        modifier = Modifier.graphicsLayer { alpha = a; translationY = (1f - a) * 28f }
-                            .padding(horizontal = 3.dp)
-                    )
-                }
-            }
-        }
+        Text(
+            "Nexus", fontSize = 32.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFEDEDED),
+            modifier = Modifier.graphicsLayer { alpha = appear.value }
+        )
     }
 }
 
@@ -258,7 +195,7 @@ private fun MainScaffold(c: AppContainer) {
             drawerState = drawer,
             gesturesEnabled = drawer.isOpen,
             drawerContent = {
-                ModalDrawerSheet(drawerContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f)) {
+                ModalDrawerSheet(drawerContainerColor = MaterialTheme.colorScheme.surface) {
                     Text("Nexus", Modifier.padding(24.dp), style = MaterialTheme.typography.titleLarge)
                     drawerItems.forEach { t ->
                         NavigationDrawerItem(
@@ -286,7 +223,9 @@ private fun MainScaffold(c: AppContainer) {
                     bottomBar = { MiniPlayer(c) { full = true } }
                 ) { pad ->
                     NavHost(
-                        nav, startDestination = "main", modifier = Modifier.padding(pad),
+                        nav, startDestination = "main",
+                        // backgrounds run under the notch; only the content keeps clear of it
+                        modifier = Modifier.padding(pad).windowInsetsPadding(WindowInsets.displayCutout),
                         enterTransition = { fadeIn(tween(260)) + slideInHorizontally(tween(300)) { it / 8 } },
                         exitTransition = { fadeOut(tween(180)) },
                         popEnterTransition = { fadeIn(tween(260)) },
@@ -373,7 +312,7 @@ private fun FloatingNav(selected: Int, onSelect: (Int) -> Unit, prefs: com.nexus
         var hover by remember { mutableStateOf(-1) }
         val t by androidx.compose.animation.core.animateFloatAsState(
             if (expanded && !dragging) 1f else 0f,
-            spring(dampingRatio = 0.72f, stiffness = 320f), label = "navMorph"
+            tween(240, easing = FastOutSlowInEasing), label = "navMorph"
         )
         val lift by androidx.compose.animation.core.animateFloatAsState(if (dragging) 1.15f else 1f, label = "navLift")
 
@@ -397,8 +336,7 @@ private fun FloatingNav(selected: Int, onSelect: (Int) -> Unit, prefs: com.nexus
                 .offset { androidx.compose.ui.unit.IntOffset(left.toInt(), top.toInt()) }
                 .size(with(d) { w.toDp() }, with(d) { h.toDp() })
                 .graphicsLayer { scaleX = lift; scaleY = lift }
-                .glow(ElectricBlue, 14.dp, 40.dp, 0.5f * (1f - t))
-                .glass(RoundedCornerShape(50), 1.5f, ElectricBlue)
+                .glass(RoundedCornerShape(50))
                 .pointerInput(collapsed) {
                     if (!collapsed) return@pointerInput
                     awaitEachGesture {
@@ -460,12 +398,12 @@ private fun FloatingNav(selected: Int, onSelect: (Int) -> Unit, prefs: com.nexus
                     val on = if (hover >= 0) hover == i else selected == i
                     Column(
                         Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(50))
-                            .then(if (on) Modifier.glass(RoundedCornerShape(50), 1.6f, ElectricBlue) else Modifier),
+                            .then(if (on) Modifier.background(MaterialTheme.colorScheme.surfaceVariant) else Modifier),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
-                        Icon(tab.icon, null, tint = if (on) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f), modifier = Modifier.size(22.dp))
-                        Text(tab.label, maxLines = 1, fontSize = 10.sp, color = if (on) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f))
+                        Icon(tab.icon, null, tint = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f), modifier = Modifier.size(22.dp))
+                        Text(tab.label, maxLines = 1, fontSize = 11.sp, color = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f))
                     }
                 }
             }

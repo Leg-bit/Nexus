@@ -4,14 +4,18 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -25,25 +29,57 @@ import com.nexus.media.player.audio.LyricsRepository
 import com.nexus.media.ui.*
 
 @Composable
-private fun Group(title: String, content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-        Text(title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 4.dp, bottom = 6.dp))
-        Box(Modifier.glass(RoundedCornerShape(24.dp))) {
-            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
-        }
+private fun SettingsGroup(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp)) {
+        Text(
+            title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
+        )
+        Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(16.dp)), content = content)
     }
 }
 
 @Composable
-private fun SwitchRow(label: String, desc: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(label)
-            Text(desc, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun Hairline() {
+    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(1.dp).background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.08f)))
+}
+
+/** One settings row: title, optional summary, optional trailing control, optional content underneath. */
+@Composable
+private fun Pref(
+    title: String,
+    summary: String? = null,
+    onClick: (() -> Unit)? = null,
+    danger: Boolean = false,
+    trailing: @Composable (() -> Unit)? = null,
+    below: @Composable (() -> Unit)? = null
+) {
+    Column(
+        Modifier.fillMaxWidth().heightIn(min = 56.dp)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.Center
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(title, color = if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+                if (summary != null) Text(summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (trailing != null) { Spacer(Modifier.width(12.dp)); trailing() }
         }
-        Switch(checked = checked, onCheckedChange = onChange)
+        below?.invoke()
     }
 }
+
+@Composable
+private fun SwitchPref(title: String, summary: String, checked: Boolean, onChange: (Boolean) -> Unit) =
+    Pref(title, summary, onClick = { onChange(!checked) }, trailing = { Switch(checked = checked, onCheckedChange = null) })
+
+@Composable
+private fun LinkPref(title: String, summary: String? = null, onClick: () -> Unit) =
+    Pref(title, summary, onClick = onClick, trailing = {
+        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    })
 
 @Composable
 fun SettingsScreen(vm: LibraryViewModel) {
@@ -61,11 +97,12 @@ fun SettingsScreen(vm: LibraryViewModel) {
     var replayGain by remember { mutableStateOf(c.prefs.replayGain) }
     var bitPerfect by remember { mutableStateOf(c.prefs.bitPerfect) }
     val dac by c.dac.status.collectAsState()
-    var mode by remember { mutableStateOf(c.prefs.playerMode) }
     var vol by remember { mutableFloatStateOf(c.prefs.playerVolume) }
     var showEq by remember { mutableStateOf(false) }
     var msg by remember { mutableStateOf<String?>(null) }
     var advanced by remember { mutableStateOf(false) }
+    var scrobbleOpen by remember { mutableStateOf(false) }
+    var keywordsOpen by remember { mutableStateOf(false) }
     var cf by remember { mutableFloatStateOf(c.prefs.crossfadeSec.toFloat()) }
     var lbToken by remember { mutableStateOf(c.prefs.lbToken) }
     var lfmKey by remember { mutableStateOf(c.prefs.lfmKey) }
@@ -106,147 +143,207 @@ fun SettingsScreen(vm: LibraryViewModel) {
         }
     }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+    val scrobbleOn = listOfNotNull(
+        "ListenBrainz".takeIf { lbToken.isNotBlank() },
+        "Last.fm".takeIf { c.prefs.lfmSession.isNotBlank() }
+    )
+    val ver = remember { runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: "" }
+
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
         item { TopBar("Pengaturan") }
 
-        item {
-            Group("Pustaka") {
-                Text("${music.size} lagu terindeks")
-                Button(onClick = { c.repository.rescan() }, enabled = !scanning) { Text(if (scanning) "Memindai…" else "Scan ulang media") }
-                OutlinedButton(onClick = { addFolder.launch(null) }) { Text("Tambah folder (SAF)") }
-            }
-        }
-
-        item {
-            Group("Filter musik") {
-                Text("Durasi minimum lagu: ${minSec.toInt()} detik")
-                Slider(
-                    value = minSec, onValueChange = { minSec = it },
-                    onValueChangeFinished = { c.prefs.setFilter(filter.copy(minDurationSec = minSec.toInt())) },
-                    valueRange = 0f..180f, steps = 35
-                )
-                SwitchRow("Hanya musik", "Abaikan rekaman, nada dering, dan audio yang bukan musik", filter.onlyMusic) {
-                    c.prefs.setFilter(filter.copy(onlyMusic = it))
+        msg?.let { m ->
+            item {
+                Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().glass(RoundedCornerShape(12.dp)).clickable { msg = null }.padding(16.dp)) {
+                    Text(m, color = MaterialTheme.colorScheme.primary)
                 }
-                OutlinedTextField(
-                    kw, { kw = it }, label = { Text("Sembunyikan jika lokasi/judul mengandung") },
-                    supportingText = { Text("Pisahkan dengan koma, mis. elevenlabs,dubbing,/android/") },
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Button(onClick = { c.prefs.setFilter(filter.copy(excludeKeywords = kw)) }) { Text("Terapkan kata kunci") }
-                Text("${hiddenIds.size} item disembunyikan manual", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (hiddenIds.isNotEmpty()) TextButton(onClick = { c.prefs.clearHiddenIds() }) { Text("Tampilkan semua item tersembunyi") }
             }
         }
 
         item {
-            Group("Pemutar") {
-                Text("Batas volume pemutar: ${(vol * 100).toInt()}%")
-                Slider(
-                    value = vol, onValueChange = { vol = it; c.player.setVolume(it) },
-                    valueRange = 0.05f..1f
+            SettingsGroup("Pustaka") {
+                Pref(
+                    "Pindai ulang media", if (scanning) "Memindai…" else "${music.size} lagu terindeks",
+                    onClick = if (scanning) null else ({ c.repository.rescan() }),
+                    trailing = { if (scanning) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) }
                 )
-                Text("Mode pemutar default")
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("artwork" to "Cover", "vinyl" to "Vinyl", "lyrics" to "Lirik", "compact" to "Compact", "visual" to "Visual").forEach { (k, label) ->
-                        FilterChip(selected = mode == k, onClick = { mode = k; c.prefs.playerMode = k }, label = { Text(label) })
+                Hairline()
+                LinkPref("Tambah folder", "Pilih folder lewat SAF") { addFolder.launch(null) }
+            }
+        }
+
+        item {
+            SettingsGroup("Pemutaran") {
+                Pref("Batas volume", "${(vol * 100).toInt()}%", below = {
+                    Slider(value = vol, onValueChange = { vol = it; c.player.setVolume(it) }, valueRange = 0.05f..1f)
+                })
+                Hairline()
+                Pref(
+                    "Crossfade", if (cf < 1f) "Mati" else "${cf.toInt()} detik, fade out lalu fade in",
+                    below = {
+                        Slider(
+                            value = cf, onValueChange = { cf = it }, valueRange = 0f..12f, steps = 11,
+                            onValueChangeFinished = { c.prefs.crossfadeSec = cf.toInt() }
+                        )
                     }
-                }
-                Text(if (cf < 1f) "Crossfade: mati" else "Crossfade: ${cf.toInt()} detik (fade out lalu fade in)")
-                Slider(
-                    value = cf, onValueChange = { cf = it }, valueRange = 0f..12f, steps = 11,
-                    onValueChangeFinished = { c.prefs.crossfadeSec = cf.toInt() }
                 )
-                Text("Gapless sudah otomatis untuk MP3 (LAME/Xing), AAC, FLAC dan OGG yang punya info gapless.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                SwitchRow("ReplayGain", "Samakan kerasnya antar lagu memakai tag ReplayGain di file (hanya menurunkan, tidak menaikkan)", replayGain) {
+                Hairline()
+                SwitchPref("ReplayGain", "Samakan kerasnya antar lagu dari tag file, hanya menurunkan", replayGain) {
                     replayGain = it; c.prefs.replayGain = it
                 }
-                SwitchRow("Cari lirik online", "Memakai LRCLIB saat lagu tidak punya file lirik", online) {
+                Hairline()
+                LinkPref("Equalizer", "Preset sistem dan EQ 10 band") { showEq = true }
+            }
+        }
+
+        item {
+            SettingsGroup("Lirik") {
+                SwitchPref("Cari lirik online", "Memakai LRCLIB saat lagu tidak punya file lirik", online) {
                     online = it; c.prefs.onlineLyrics = it
                 }
-                OutlinedButton(onClick = { showEq = true }) { Text("Buka equalizer") }
+                Hairline()
+                Pref("Hapus cache lirik", "Lirik online diunduh ulang saat dibutuhkan", onClick = {
+                    LyricsRepository.clearCache(ctx); com.nexus.media.player.audio.LyricsTranslator.clearCache(ctx); msg = "Cache lirik dihapus"
+                })
             }
         }
 
         item {
-            Group("Lanjutan") {
-                SwitchRow("Tampilkan pengaturan lanjutan", "Bit-perfect / USB DAC, folder kustom, dan folder tersembunyi", advanced) { advanced = it }
-            }
-        }
-
-        if (advanced) item {
-            Group("Audio USB DAC") {
-                SwitchRow("Mode bit-perfect", "Tanpa equalizer, bass, ReplayGain, dan volume digital (atur volume di DAC/sistem)", bitPerfect) {
-                    bitPerfect = it
-                    c.prefs.bitPerfect = it
-                    c.player.onBitPerfectChanged()
+            SettingsGroup("Filter musik") {
+                Pref("Durasi minimum", "${minSec.toInt()} detik", below = {
+                    Slider(
+                        value = minSec, onValueChange = { minSec = it },
+                        onValueChangeFinished = { c.prefs.setFilter(filter.copy(minDurationSec = minSec.toInt())) },
+                        valueRange = 0f..180f, steps = 35
+                    )
+                })
+                Hairline()
+                SwitchPref("Hanya musik", "Abaikan rekaman, nada dering, dan audio non-musik", filter.onlyMusic) {
+                    c.prefs.setFilter(filter.copy(onlyMusic = it))
                 }
-                Text(
-                    dac.message, style = MaterialTheme.typography.bodySmall,
-                    color = if (dac.active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                Hairline()
+                Pref(
+                    "Sembunyikan berdasarkan kata", if (filter.excludeKeywords.isBlank()) "Belum diatur" else filter.excludeKeywords,
+                    onClick = { keywordsOpen = !keywordsOpen },
+                    trailing = { Icon(if (keywordsOpen) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+                    below = {
+                        AnimatedVisibility(keywordsOpen) {
+                            Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedTextField(
+                                    kw, { kw = it }, label = { Text("Lokasi atau judul mengandung") },
+                                    supportingText = { Text("Pisahkan dengan koma, mis. dubbing,/android/") },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                Button(onClick = { c.prefs.setFilter(filter.copy(excludeKeywords = kw)) }) { Text("Terapkan") }
+                            }
+                        }
+                    }
                 )
-                Text(
-                    "Bit-perfect lewat sistem hanya didukung Android 14 ke atas dan DAC yang mengiklankannya. Output 24-bit (float) aktif setelah app dibuka ulang.",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+                Hairline()
+                Pref(
+                    "Item disembunyikan manual", "${hiddenIds.size} item",
+                    onClick = if (hiddenIds.isNotEmpty()) ({ c.prefs.clearHiddenIds() }) else null,
+                    trailing = { if (hiddenIds.isNotEmpty()) Text("Tampilkan semua", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge) }
                 )
             }
         }
 
-        if (advanced) item {
-            Group("Folder kustom") {
-                if (custom.isEmpty()) Text("Belum ada.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                custom.toList().forEach { s ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(DocumentFile.fromTreeUri(ctx, Uri.parse(s))?.name ?: s, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        IconButton(onClick = { c.prefs.setCustom(s, false); c.repository.rescan() }) { Icon(Icons.Rounded.Delete, "Hapus") }
+        item {
+            SettingsGroup("Scrobbling") {
+                Pref(
+                    "Kirim riwayat dengar", if (scrobbleOn.isEmpty()) "Mati" else "Aktif: " + scrobbleOn.joinToString(", "),
+                    onClick = { scrobbleOpen = !scrobbleOpen },
+                    trailing = { Icon(if (scrobbleOpen) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+                    below = {
+                        AnimatedVisibility(scrobbleOpen) {
+                            Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("ListenBrainz", style = MaterialTheme.typography.titleSmall)
+                                OutlinedTextField(lbToken, { lbToken = it; c.prefs.lbToken = it }, label = { Text("User token") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                                Spacer(Modifier.height(8.dp))
+                                Text("Last.fm", style = MaterialTheme.typography.titleSmall)
+                                Text("Butuh API key dari last.fm/api/account/create", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                OutlinedTextField(lfmKey, { lfmKey = it; c.prefs.lfmKey = it }, label = { Text("API key") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                                OutlinedTextField(lfmSecret, { lfmSecret = it; c.prefs.lfmSecret = it }, label = { Text("Shared secret") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                                OutlinedTextField(lfmUser, { lfmUser = it }, label = { Text("Username") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                                OutlinedTextField(
+                                    lfmPass, { lfmPass = it }, label = { Text("Password, tidak disimpan") }, singleLine = true,
+                                    visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth()
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Button(onClick = {
+                                        val u = lfmUser; val p = lfmPass; lfmPass = ""
+                                        c.launchIO { msg = com.nexus.media.player.audio.Scrobbler.lastfmLogin(c.prefs, u, p) }
+                                    }) { Text("Masuk Last.fm") }
+                                    if (c.prefs.lfmSession.isNotBlank()) OutlinedButton(onClick = { c.prefs.lfmSession = ""; msg = "Last.fm: keluar" }) { Text("Keluar") }
+                                }
+                                Text(
+                                    "Dikirim setelah lagu diputar 50% atau 4 menit. Lagu tanpa artis dilewati.",
+                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                )
+            }
+        }
+
+        item {
+            SettingsGroup("Data") {
+                LinkPref("Backup", "Playlist, favorit, dan riwayat ke file JSON") { backupOut.launch("nexus-backup.json") }
+                Hairline()
+                LinkPref("Pulihkan dari backup", "Digabung dengan data yang ada") { backupIn.launch(arrayOf("application/json", "*/*")) }
+                Hairline()
+                LinkPref("Impor playlist", "Berkas M3U atau M3U8") { m3uIn.launch(arrayOf("*/*")) }
+                Hairline()
+                Pref("Hapus riwayat", "Daftar terakhir diputar dan jumlah putar", danger = true, onClick = { vm.clearHistory(); msg = "Riwayat dihapus" })
+            }
+        }
+
+        item {
+            SettingsGroup("Lanjutan") {
+                Pref(
+                    "Audio USB DAC dan folder", "Bit-perfect, folder kustom, folder tersembunyi",
+                    onClick = { advanced = !advanced },
+                    trailing = { Icon(if (advanced) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                )
+                AnimatedVisibility(advanced) {
+                    Column {
+                        Hairline()
+                        SwitchPref("Mode bit-perfect", "Tanpa equalizer, ReplayGain, dan volume digital. Atur volume di DAC atau sistem", bitPerfect) {
+                            bitPerfect = it
+                            c.prefs.bitPerfect = it
+                            c.player.onBitPerfectChanged()
+                        }
+                        Pref(
+                            dac.message,
+                            "Didukung Android 14 ke atas dan DAC yang mengiklankannya. Output 24-bit aktif setelah app dibuka ulang"
+                        )
+                        Hairline()
+                        Pref("Folder kustom", if (custom.isEmpty()) "Belum ada" else null, below = {
+                            custom.toList().forEach { f ->
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(DocumentFile.fromTreeUri(ctx, Uri.parse(f))?.name ?: f, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    IconButton(onClick = { c.prefs.setCustom(f, false); c.repository.rescan() }) { Icon(Icons.Rounded.Delete, "Hapus") }
+                                }
+                            }
+                        })
+                        Hairline()
+                        Pref("Folder tersembunyi", if (hidden.isEmpty()) "Tidak ada" else null, below = {
+                            hidden.toList().forEach { path ->
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(path, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    IconButton(onClick = { c.prefs.setHidden(path, false) }) { Icon(Icons.Rounded.Visibility, "Tampilkan") }
+                                }
+                            }
+                        })
                     }
                 }
             }
         }
 
-        if (advanced) item {
-            Group("Folder tersembunyi") {
-                if (hidden.isEmpty()) Text("Tidak ada.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                hidden.toList().forEach { p ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(p, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        IconButton(onClick = { c.prefs.setHidden(p, false) }) { Icon(Icons.Rounded.Visibility, "Tampilkan") }
-                    }
-                }
-            }
-        }
-
         item {
-            Group("Scrobbling") {
-                Text("ListenBrainz", style = MaterialTheme.typography.titleSmall)
-                OutlinedTextField(lbToken, { lbToken = it; c.prefs.lbToken = it }, label = { Text("User token") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                Text("Last.fm (butuh API key dari last.fm/api/account/create)", style = MaterialTheme.typography.titleSmall)
-                OutlinedTextField(lfmKey, { lfmKey = it; c.prefs.lfmKey = it }, label = { Text("API key") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(lfmSecret, { lfmSecret = it; c.prefs.lfmSecret = it }, label = { Text("Shared secret") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(lfmUser, { lfmUser = it }, label = { Text("Username") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(lfmPass, { lfmPass = it }, label = { Text("Password (tidak disimpan)") }, singleLine = true,
-                    visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = {
-                        val u = lfmUser; val p = lfmPass; lfmPass = ""
-                        c.launchIO { msg = com.nexus.media.player.audio.Scrobbler.lastfmLogin(c.prefs, u, p) }
-                    }) { Text("Masuk Last.fm") }
-                    if (c.prefs.lfmSession.isNotBlank()) OutlinedButton(onClick = { c.prefs.lfmSession = ""; msg = "Last.fm: keluar" }) { Text("Keluar") }
-                }
-                Text("Scrobble dikirim setelah lagu diputar 50% (atau 4 menit). Lagu dengan artis kosong/unknown dilewati.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-
-        item {
-            Group("Data") {
-                OutlinedButton(onClick = { backupOut.launch("nexus-backup.json") }) { Text("Backup playlist, favorit & riwayat") }
-                OutlinedButton(onClick = { backupIn.launch(arrayOf("application/json", "*/*")) }) { Text("Pulihkan dari backup") }
-                OutlinedButton(onClick = { m3uIn.launch(arrayOf("*/*")) }) { Text("Impor playlist M3U/M3U8") }
-                OutlinedButton(onClick = { vm.clearHistory(); msg = "Riwayat dihapus" }) { Text("Hapus riwayat") }
-                OutlinedButton(onClick = { LyricsRepository.clearCache(ctx); com.nexus.media.player.audio.LyricsTranslator.clearCache(ctx); msg = "Cache lirik dihapus" }) { Text("Hapus cache lirik") }
-                msg?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
-                val ver = remember { runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: "" }
-                Text("Nexus v$ver", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            SettingsGroup("Tentang") {
+                Pref("Nexus", "Versi $ver")
             }
         }
     }

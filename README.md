@@ -54,6 +54,13 @@ The Online tab shows a quality badge (e.g. "FLAC 24-bit / 96 kHz"), filters by f
 - Scan inkremental: `MediaDao.sync()` hanya menulis baris yang berubah dan menghapus yang hilang.
 - Sisa fitur video dihapus (`scanVideo`, `continueWatching`). `local.properties.example` disediakan; jangan bagikan `local.properties`.
 
+## v0.9.1
+- Padding notch: latar tetap fullscreen, isi halaman dan pemutar menjauh dari notch.
+
+## v0.9
+- Unslop seluruh app: palet graphite satu aksen amber, panel datar dengan garis tipis (tanpa glass, aurora, glow, gradien), baris lagu tanpa kartu, splash teks saja, nav melayang tenang, placeholder cover netral.
+- Pengaturan dirombak: grup dengan baris seragam, ringkasan nilai di tiap baris, bagian Scrobbling dan Lanjutan bisa dilipat, grup Lirik dan Tentang baru.
+
 ## v0.8
 - Pemutar: hanya Cover dan Lirik (Vinyl, Minimal, Compact, Visual dihapus); tombol Lirik pindah ke baris aksi pemutar; latar netral, tanpa aurora, salju, glow atau cover melayang.
 - Beranda: kartu hero langsung membuka pemutar; baris geser tidak lagi meneruskan swipe ke tab lain saat mentok.

@@ -1,5 +1,8 @@
 package com.nexus.media.ui
 
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.WindowInsets
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
@@ -79,7 +82,7 @@ import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
 import kotlin.math.sqrt
-import com.nexus.media.core.theme.ElectricBlue
+import com.nexus.media.core.theme.Accent
 import com.nexus.media.data.local.entities.MediaEntity
 import com.nexus.media.di.AppContainer
 import com.nexus.media.player.PlayerUiState
@@ -126,9 +129,7 @@ private fun FullPlayerContent(c: AppContainer, onClose: () -> Unit) {
     val dir = remember(st.currentIndex) { if (st.currentIndex >= prevIndex) 1 else -1 }
     SideEffect { prevIndex = st.currentIndex }
 
-    val bmp by produceState<Bitmap?>(null, item?.uri) { value = item?.let { ArtworkCache.load(ctx, it) } }
-    val target = remember(bmp) { bmp?.let { dominantColor(it) } ?: ElectricBlue }
-    val accent by animateColorAsState(target, tween(700), label = "accent")
+    val accent = MaterialTheme.colorScheme.primary
 
     LaunchedEffect(mode) {
         while (true) {
@@ -144,7 +145,7 @@ private fun FullPlayerContent(c: AppContainer, onClose: () -> Unit) {
             Modifier.fillMaxSize().background(Color(0xFF0F0F10))
                 .pointerInput(Unit) {}
         ) {
-            Column(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout).padding(horizontal = 24.dp, vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onClose) { Icon(Icons.Rounded.KeyboardArrowDown, "Tutup", tint = Color.White, modifier = Modifier.size(32.dp)) }
                     Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {

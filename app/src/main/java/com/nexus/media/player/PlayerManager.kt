@@ -301,7 +301,7 @@ class PlayerManager(
         val item = queueItems.firstOrNull { it.id == id } ?: return
         scope.launch {
             val bmp = com.nexus.media.ui.ArtworkCache.load(ctx, item)
-            val c = if (bmp != null) com.nexus.media.ui.dominantColor(bmp) else com.nexus.media.core.theme.ElectricBlue
+            val c = if (bmp != null) com.nexus.media.ui.dominantColor(bmp) else com.nexus.media.core.theme.Accent
             val hsv = FloatArray(3)
             android.graphics.Color.colorToHSV(c.toArgb(), hsv)
             hsv[1] = hsv[1].coerceAtLeast(0.55f)

@@ -77,13 +77,8 @@ fun TopBar(title: String, onBack: (() -> Unit)? = null, actions: @Composable Row
         else Spacer(Modifier.width(4.dp))
         Text(
             title,
-            style = MaterialTheme.typography.headlineSmall.copy(
-                brush = Brush.horizontalGradient(
-                    if (com.nexus.media.core.theme.LocalDarkTheme.current) listOf(Color.White, Color(0xFFA9C2FF), Color(0xFFC9A8FF))
-                    else listOf(Color(0xFF0B1226), Color(0xFF1F63E0), Color(0xFF6A4DE0))
-                )
-            ),
-            fontWeight = FontWeight.ExtraBold,
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.SemiBold,
             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
         )
         actions()
@@ -191,14 +186,14 @@ fun MediaRow(
     if (editTag) TagEditDialog(item, c) { editTag = false }
     var pick by remember { mutableStateOf(false) }
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 3.dp).glass(RoundedCornerShape(18.dp), 0.6f).clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 6.dp),
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box {
-            Thumb(item, Modifier.size(52.dp))
+            Thumb(item, Modifier.size(48.dp), RoundedCornerShape(8.dp))
             if (playing) {
                 Box(
-                    Modifier.size(52.dp).clip(RoundedCornerShape(12.dp)).background(Color(0x99000000)),
+                    Modifier.size(48.dp).clip(RoundedCornerShape(8.dp)).background(Color(0x99000000)),
                     contentAlignment = Alignment.Center
                 ) { PlayingBars(MaterialTheme.colorScheme.primary) }
             }
@@ -300,7 +295,7 @@ fun SortMenu(options: List<Pair<String, String>>, current: SortSetting, onChange
                     text = {
                         Text(
                             if (selected) label + (if (current.asc) "  ↑" else "  ↓") else label,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
                         )
                     },
                     leadingIcon = { if (selected) Icon(Icons.Rounded.Check, null) else Spacer(Modifier.size(24.dp)) },

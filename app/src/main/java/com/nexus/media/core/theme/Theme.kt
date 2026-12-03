@@ -13,46 +13,51 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
-val Midnight = Color(0xFF0A1330)
-val ElectricBlue = Color(0xFF2E7BFF)
+/** Accent: amber, like the lit dial of a hi-fi amplifier. Used for selection, the playing track and the main action only. */
+val Accent = Color(0xFFE8A33D)
 
 /** True when the app is currently drawn with the dark palette. */
 val LocalDarkTheme = staticCompositionLocalOf { true }
 
+// Neutral ramp (graphite): every surface, border and text role comes from it.
 val NexusDarkColors = darkColorScheme(
-    primary = ElectricBlue,
-    onPrimary = Color.White,
-    primaryContainer = Color(0xFF16336B),
-    onPrimaryContainer = Color(0xFFD6E4FF),
-    secondary = Color(0xFF6FA8FF),
-    background = Color.Black,
-    onBackground = Color.White,
-    surface = Color(0xFF0B1226),
-    onSurface = Color.White,
-    surfaceVariant = Color(0xFF131E3D),
-    onSurfaceVariant = Color(0xFFA9B4D0),
-    surfaceContainer = Color(0xFF1E1B2E),
-    surfaceContainerHigh = Color(0xFF26233A),
-    surfaceContainerHighest = Color(0xFF2E2B45),
-    outline = Color(0xFF3A4A75)
+    primary = Accent,
+    onPrimary = Color(0xFF141415),
+    primaryContainer = Color(0xFF2A2A2D),
+    onPrimaryContainer = Color(0xFFEDEDED),
+    secondary = Color(0xFFA1A1A6),
+    onSecondary = Color(0xFF141415),
+    background = Color(0xFF141415),
+    onBackground = Color(0xFFEDEDED),
+    surface = Color(0xFF19191B),
+    onSurface = Color(0xFFEDEDED),
+    surfaceVariant = Color(0xFF232325),
+    onSurfaceVariant = Color(0xFFA1A1A6),
+    surfaceContainer = Color(0xFF19191B),
+    surfaceContainerHigh = Color(0xFF232325),
+    surfaceContainerHighest = Color(0xFF2A2A2D),
+    outline = Color(0xFF3A3A3D),
+    outlineVariant = Color(0xFF2A2A2D)
 )
 
 val NexusLightColors = lightColorScheme(
-    primary = Color(0xFF1F55D6),
+    primary = Color(0xFF9A5400),
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFC5D5F7),
-    onPrimaryContainer = Color(0xFF0A1B45),
-    secondary = Color(0xFF3A5FC0),
-    background = Color(0xFFC3D0F2),
-    onBackground = Color(0xFF0B1226),
-    surface = Color(0xFFE4EAFA),
-    onSurface = Color(0xFF0B1226),
-    surfaceVariant = Color(0xFFCFD9F2),
-    onSurfaceVariant = Color(0xFF3B4566),
-    surfaceContainer = Color(0xFFDCE3F7),
-    surfaceContainerHigh = Color(0xFFD3DCF3),
-    surfaceContainerHighest = Color(0xFFC9D4EF),
-    outline = Color(0xFF5E6B94)
+    primaryContainer = Color(0xFFF4F4F5),
+    onPrimaryContainer = Color(0xFF171717),
+    secondary = Color(0xFF525252),
+    onSecondary = Color.White,
+    background = Color(0xFFFAFAFA),
+    onBackground = Color(0xFF171717),
+    surface = Color(0xFFFFFFFF),
+    onSurface = Color(0xFF171717),
+    surfaceVariant = Color(0xFFF4F4F5),
+    onSurfaceVariant = Color(0xFF525252),
+    surfaceContainer = Color(0xFFFFFFFF),
+    surfaceContainerHigh = Color(0xFFF4F4F5),
+    surfaceContainerHighest = Color(0xFFEBEBED),
+    outline = Color(0xFFD4D4D8),
+    outlineVariant = Color(0xFFE4E4E7)
 )
 
 /** Follows the phone's system setting (dark / light) unless [dark] is forced. */
@@ -62,12 +67,10 @@ fun NexusTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () ->
     CompositionLocalProvider(LocalDarkTheme provides dark) {
         MaterialTheme(
             colorScheme = scheme,
-            shapes = Shapes(medium = RoundedCornerShape(16.dp), large = RoundedCornerShape(24.dp))
+            shapes = Shapes(small = RoundedCornerShape(8.dp), medium = RoundedCornerShape(12.dp), large = RoundedCornerShape(16.dp))
         ) {
             Surface(color = Color.Transparent, contentColor = scheme.onBackground, content = content)
         }
     }
 }
 
-val Lime = androidx.compose.ui.graphics.Color(0xFF9CFF2E)
-val CyanTile = androidx.compose.ui.graphics.Color(0xFF1FB5AE)

@@ -26,7 +26,7 @@ fun EqualizerSheet(c: AppContainer, onDismiss: () -> Unit) {
     GlassSheet(onDismiss = onDismiss) {
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp).verticalScroll(rememberScrollState())) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Equalizer", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Text("Equalizer", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                 if (eq.available) TextButton(onClick = { c.equalizer.reset() }) { Text("Reset") }
             }
             OutlinedButton(onClick = { show10 = true }, modifier = Modifier.fillMaxWidth()) { Text("EQ 10 band (DSP)") }

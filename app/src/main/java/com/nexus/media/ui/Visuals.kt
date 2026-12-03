@@ -43,37 +43,9 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.decode.*
 import coil.request.*
-import com.nexus.media.core.theme.ElectricBlue
+import com.nexus.media.core.theme.Accent
 import com.nexus.media.data.local.entities.MediaEntity
 import kotlin.math.abs
-
-/** Soft glow behind a rounded rectangle (drawn outside the bounds). */
-fun Modifier.glow(color: Color, radius: Dp = 18.dp, corner: Dp = 24.dp, intensity: Float = 0.6f): Modifier = drawBehind {
-    val r = radius.toPx()
-    val cr = corner.toPx()
-    for (i in 8 downTo 1) {
-        val t = i / 8f
-        drawRoundRect(
-            color = color.copy(alpha = (intensity * (1f - t + 0.1f) * 0.3f).coerceIn(0f, 1f)),
-            topLeft = Offset(-r * t, -r * t),
-            size = Size(size.width + 2 * r * t, size.height + 2 * r * t),
-            cornerRadius = CornerRadius(cr + r * t)
-        )
-    }
-}
-
-/** Soft glow behind a circle. */
-fun Modifier.glowCircle(color: Color, radius: Dp = 24.dp, intensity: Float = 0.6f): Modifier = drawBehind {
-    val r = radius.toPx()
-    val base = size.minDimension / 2
-    for (i in 8 downTo 1) {
-        val t = i / 8f
-        drawCircle(
-            color = color.copy(alpha = (intensity * (1f - t + 0.1f) * 0.3f).coerceIn(0f, 1f)),
-            radius = base + r * t, center = center
-        )
-    }
-}
 
 /** Average colour of the artwork, pushed towards a vivid tone for backgrounds/glow. */
 fun dominantColor(b: Bitmap): Color {
@@ -87,16 +59,16 @@ fun dominantColor(b: Bitmap): Color {
 
 @Composable
 fun ArtPlaceholder(seed: String, modifier: Modifier = Modifier) {
-    val h = (abs(seed.hashCode()) % 360).toFloat()
-    Box(
-        modifier.background(Brush.linearGradient(listOf(Color.hsv(h, 0.6f, 0.85f), Color.hsv((h + 55f) % 360f, 0.75f, 0.45f)))),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(Icons.Rounded.MusicNote, null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.fillMaxSize(0.45f))
+    Box(modifier.background(androidx.compose.material3.MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
+        Icon(
+            Icons.Rounded.MusicNote, null,
+            tint = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+            modifier = Modifier.fillMaxSize(0.4f)
+        )
     }
 }
 
-/** Three bouncing bars: marks the song that is playing. */
+/** Live status: three level bars mark the song that is playing. */
 @Composable
 fun PlayingBars(color: Color, modifier: Modifier = Modifier) {
     val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "bars")
