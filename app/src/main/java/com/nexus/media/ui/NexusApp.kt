@@ -225,7 +225,7 @@ private fun MainScaffold(c: AppContainer) {
                     NavHost(
                         nav, startDestination = "main",
                         // backgrounds run under the notch; only the content keeps clear of it
-                        modifier = Modifier.padding(pad).windowInsetsPadding(WindowInsets.displayCutout),
+                        modifier = Modifier.padding(pad).notchSafe(),
                         enterTransition = { fadeIn(tween(260)) + slideInHorizontally(tween(300)) { it / 8 } },
                         exitTransition = { fadeOut(tween(180)) },
                         popEnterTransition = { fadeIn(tween(260)) },
@@ -336,7 +336,7 @@ private fun FloatingNav(selected: Int, onSelect: (Int) -> Unit, prefs: com.nexus
                 .offset { androidx.compose.ui.unit.IntOffset(left.toInt(), top.toInt()) }
                 .size(with(d) { w.toDp() }, with(d) { h.toDp() })
                 .graphicsLayer { scaleX = lift; scaleY = lift }
-                .glass(RoundedCornerShape(50))
+                .frosted(RoundedCornerShape(50))
                 .pointerInput(collapsed) {
                     if (!collapsed) return@pointerInput
                     awaitEachGesture {

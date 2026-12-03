@@ -1,5 +1,13 @@
 package com.nexus.media.ui
 
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.foundation.Image
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.WindowInsets
@@ -116,6 +124,7 @@ private fun FullPlayerContent(c: AppContainer, onClose: () -> Unit) {
     val sleepEnds by c.player.sleepEndsAt.collectAsState()
     val sleepEot by c.player.sleepEndOfTrack.collectAsState()
     val item = st.current
+    val trSet by c.prefs.translate.collectAsState()
     var lyricsOn by remember { mutableStateOf(c.prefs.playerMode == "lyrics") }
     val mode = if (lyricsOn) "lyrics" else "artwork"
     var sheet by remember { mutableStateOf<String?>(null) }
@@ -129,7 +138,16 @@ private fun FullPlayerContent(c: AppContainer, onClose: () -> Unit) {
     val dir = remember(st.currentIndex) { if (st.currentIndex >= prevIndex) 1 else -1 }
     SideEffect { prevIndex = st.currentIndex }
 
-    val accent = MaterialTheme.colorScheme.primary
+    val bmp by produceState<Bitmap?>(null, item?.uri) { value = item?.let { ArtworkCache.load(ctx, it) } }
+    val fallback = MaterialTheme.colorScheme.primary
+    val accent by animateColorAsState(
+        bmp?.let { androidx.compose.ui.graphics.lerp(dominantColor(it), Color.White, 0.25f) } ?: fallback, tween(600), label = "accent"
+    )
+    // tiny copy of the cover scaled up = soft colour wash without a GPU blur (cheap on low-end phones)
+    val ambient = remember(bmp) { bmp?.let { Bitmap.createScaledBitmap(it, 24, 24, true).asImageBitmap() } }
+    val drift by rememberInfiniteTransition(label = "drift").animateFloat(
+        1.25f, 1.4f, infiniteRepeatable(tween(26000, easing = LinearEasing), RepeatMode.Reverse), label = "driftScale"
+    )
 
     LaunchedEffect(mode) {
         while (true) {
@@ -145,7 +163,14 @@ private fun FullPlayerContent(c: AppContainer, onClose: () -> Unit) {
             Modifier.fillMaxSize().background(Color(0xFF0F0F10))
                 .pointerInput(Unit) {}
         ) {
-            Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout).padding(horizontal = 24.dp, vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Crossfade(ambient, animationSpec = tween(700), label = "ambient") { img ->
+                if (img != null) Image(
+                    img, null, contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = drift; scaleY = drift; alpha = 0.5f }
+                )
+            }
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.35f), Color.Black.copy(alpha = 0.80f)))))
+            Column(Modifier.fillMaxSize().notchSafe().padding(horizontal = 24.dp, vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onClose) { Icon(Icons.Rounded.KeyboardArrowDown, "Tutup", tint = Color.White, modifier = Modifier.size(32.dp)) }
                     Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -171,27 +196,16 @@ private fun FullPlayerContent(c: AppContainer, onClose: () -> Unit) {
                         BoxWithConstraints(Modifier.fillMaxSize().padding(vertical = 14.dp), contentAlignment = Alignment.Center) {
                             val s = minOf(maxWidth, maxHeight)
                             // read the constraints here: they are not reachable from inside Row's lambda
-                            val halfSide = minOf((maxWidth - 14.dp) / 2, maxHeight - 64.dp).coerceAtLeast(80.dp)
+                            val halfSide = minOf((maxWidth - 16.dp) / 2, maxHeight).coerceAtLeast(80.dp)
                             when (mode) {
-                                "lyrics" -> {
-                                    var off by remember(track.id) { mutableStateOf(c.prefs.lyricsOffset(track.id)) }
-                                    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                                            CoverArt(track, st.isPlaying, accent, halfSide / 0.92f)
-                                            Spacer(Modifier.height(14.dp))
-                                            TranslateControl(c, accent)
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                TextButton(onClick = { off -= 100; c.prefs.setLyricsOffset(track.id, off) }) { Text("Tunda", color = Color.White) }
-                                                Text("${"%+.1f".format(off / 1000f)}s", color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.bodySmall)
-                                                TextButton(onClick = { off += 100; c.prefs.setLyricsOffset(track.id, off) }) { Text("Majukan", color = Color.White) }
-                                            }
-                                            if (off != 0L) TextButton(onClick = { off = 0L; c.prefs.setLyricsOffset(track.id, 0L) }) { Text("Reset sinkron", color = accent) }
-                                        }
-                                        LyricsView(
-                                            track, pos + off, c, accent, Modifier.weight(1f).fillMaxHeight(),
-                                            onSync = { t -> off = t - c.player.player.currentPosition; c.prefs.setLyricsOffset(track.id, off) }
-                                        )
+                                "lyrics" -> Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                                        CoverArt(track, st.isPlaying, accent, halfSide / 0.92f)
                                     }
+                                    LyricsView(
+                                        track, pos, c, accent, Modifier.weight(1f).fillMaxHeight(),
+                                        onSync = { t -> c.player.seekTo(t); pos = t }   // tap a line to jump there
+                                    )
                                 }
                                 else -> CoverArt(track, st.isPlaying, accent, s)
                             }
@@ -257,6 +271,9 @@ private fun FullPlayerContent(c: AppContainer, onClose: () -> Unit) {
                         BounceIconButton(onClick = { lyricsOn = !lyricsOn; c.prefs.playerMode = if (lyricsOn) "lyrics" else "artwork" }) {
                             Icon(Icons.Rounded.Lyrics, "Lirik", tint = if (lyricsOn) accent else Color.White)
                         }
+                        if (lyricsOn) BounceIconButton(onClick = { sheet = "translate" }) {
+                            Icon(Icons.Rounded.Translate, "Terjemahan", tint = if (trSet.on) accent else Color.White)
+                        }
                         BounceIconButton(onClick = { sheet = "queue" }) { Icon(Icons.Rounded.QueueMusic, "Antrian", tint = Color.White) }
                         BounceIconButton(onClick = { sheet = "sleep" }) {
                             Icon(Icons.Rounded.Bedtime, "Sleep timer", tint = if (sleepEnds != null || sleepEot) accent else Color.White)
@@ -292,6 +309,7 @@ private fun FullPlayerContent(c: AppContainer, onClose: () -> Unit) {
             }
         }
         "eq" -> EqualizerSheet(c) { sheet = null }
+        "translate" -> TranslateDialog(c) { sheet = null }
         "info" -> GlassSheet(onDismiss = { sheet = null }) {
             val cur = st.current
             Text("Info audio", Modifier.padding(horizontal = 20.dp, vertical = 8.dp), style = MaterialTheme.typography.titleMedium)
@@ -494,19 +512,6 @@ private fun LyricsView(item: MediaEntity, posMs: Long, c: AppContainer, accent: 
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                         )
                     }
-                    if (!ui.estimated) {
-                        val d = ui.diffSec
-                        Text(
-                            if (d != null && kotlin.math.abs(d) > 2) "Lirik dari versi lagu yang durasinya beda ${"%.0f".format(kotlin.math.abs(d))} dtk, jadi waktunya bisa meleset." else "",
-                            style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.5f),
-                            modifier = Modifier.padding(horizontal = 8.dp)
-                        )
-                        Text(
-                            "Belum pas? Ketuk baris yang SEDANG dinyanyikan untuk menyinkronkan.",
-                            style = MaterialTheme.typography.bodySmall, color = accent.copy(alpha = 0.9f),
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                        )
-                    }
                     TextButton(onClick = { picker.launch(arrayOf("*/*")) }) { Text("Ganti file lirik", color = accent) }
                 }
             }
@@ -549,49 +554,38 @@ private val translateLanguages: List<String> by lazy {
 
 /** Button under the cover in lyrics mode: choose the target language and switch translation on/off. */
 @Composable
-private fun TranslateControl(c: AppContainer, accent: Color) {
+private fun TranslateDialog(c: AppContainer, onDismiss: () -> Unit) {
     val set by c.prefs.translate.collectAsState()
-    var open by remember { mutableStateOf(false) }
-    FilledTonalButton(
-        onClick = { open = true },
-        colors = ButtonDefaults.filledTonalButtonColors(containerColor = accent.copy(alpha = if (set.on) 0.55f else 0.25f), contentColor = Color.White),
-        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
-    ) {
-        Icon(Icons.Rounded.Translate, null, Modifier.size(18.dp))
-        Spacer(Modifier.width(6.dp))
-        Text(if (set.on) langName(set.target) else "Terjemahkan", maxLines = 1, fontSize = 12.sp)
-    }
-    if (open) {
-        GlassAlertDialog(
-            onDismissRequest = { open = false },
-            title = { Text("Terjemahan lirik") },
-            text = {
-                Column {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Tampilkan terjemahan", Modifier.weight(1f))
-                        Switch(checked = set.on, onCheckedChange = { c.prefs.setTranslate(set.copy(on = it)) })
-                    }
-                    Text("Ke bahasa:", Modifier.padding(top = 12.dp, bottom = 4.dp), style = MaterialTheme.typography.labelLarge)
-                    LazyColumn(Modifier.heightIn(max = 300.dp)) {
-                        items(translateLanguages) { code ->
-                            Row(
-                                Modifier.fillMaxWidth().clickable { c.prefs.setTranslate(set.copy(on = true, target = code)) }.padding(vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                RadioButton(selected = set.target == code, onClick = null)
-                                Spacer(Modifier.width(10.dp))
-                                Text(langName(code))
-                            }
+    GlassAlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Terjemahan lirik") },
+        text = {
+            Column {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Tampilkan terjemahan", Modifier.weight(1f))
+                    Switch(checked = set.on, onCheckedChange = { c.prefs.setTranslate(set.copy(on = it)) })
+                }
+                Text("Ke bahasa:", Modifier.padding(top = 12.dp, bottom = 4.dp), style = MaterialTheme.typography.labelLarge)
+                LazyColumn(Modifier.heightIn(max = 300.dp)) {
+                    items(translateLanguages) { code ->
+                        Row(
+                            Modifier.fillMaxWidth().clickable { c.prefs.setTranslate(set.copy(on = true, target = code)) }.padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(selected = set.target == code, onClick = null)
+                            Spacer(Modifier.width(10.dp))
+                            Text(langName(code))
                         }
                     }
-                    Text(
-                        "Diterjemahkan di perangkat. Model bahasa (sekitar 30 MB per bahasa) diunduh sekali, setelah itu bisa offline.",
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 10.dp)
-                    )
                 }
-            },
-            confirmButton = { TextButton(onClick = { open = false }) { Text("Selesai") } }
-        )
-    }
+                Text(
+                    "Diterjemahkan di perangkat. Model bahasa (sekitar 30 MB per bahasa) diunduh sekali, setelah itu bisa offline.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 10.dp)
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Selesai") } }
+    )
 }
+

@@ -32,6 +32,8 @@ class AppContainer(private val app: Application) {
         db.tags().upsert(com.nexus.media.data.local.entities.TagOverrideEntity(id, t, a, al, g))
         db.media().updateTags(id, t, a, al, g)
     }
+    val themeMode = kotlinx.coroutines.flow.MutableStateFlow(prefs.themeMode)
+    fun setThemeMode(m: String) { prefs.themeMode = m; themeMode.value = m }
     fun toggleFavorite(id: String) { appScope.launch { db.favorites().toggle(id) } }
     val scanner = MediaScanner(app)
     val repository = MediaRepository(app, db, prefs, scanner, appScope)

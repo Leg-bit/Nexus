@@ -37,6 +37,18 @@ fun Modifier.glass(
     this.clip(shape).background(surface).border(1.dp, hairline, shape)
 }
 
+/** Frosted bar: translucent surface, soft top highlight and a hairline edge, so content scrolling behind stays visible. */
+fun Modifier.frosted(shape: Shape): Modifier = composed {
+    val dark = LocalDarkTheme.current
+    val base = if (dark) Color(0xFF232325) else Color.White
+    val edge = (if (dark) Color.White else Color.Black).copy(alpha = if (dark) 0.16f else 0.10f)
+    val sheen = Color.White.copy(alpha = if (dark) 0.10f else 0.55f)
+    this.clip(shape)
+        .background(base.copy(alpha = 0.70f))
+        .background(Brush.verticalGradient(listOf(sheen, Color.Transparent)))
+        .border(1.dp, edge, shape)
+}
+
 /** Page background: one flat neutral from the theme. */
 @Composable
 fun GlassBackground(modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {

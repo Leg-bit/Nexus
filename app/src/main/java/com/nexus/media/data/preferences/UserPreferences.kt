@@ -87,6 +87,11 @@ class UserPreferences(context: Context) {
         get() = sp.getString("lfm_session", "") ?: ""
         set(v) = sp.edit().putString("lfm_session", v).apply()
 
+    /** "system", "light" or "dark". */
+    var themeMode: String
+        get() = sp.getString("theme_mode", "system") ?: "system"
+        set(v) = sp.edit().putString("theme_mode", v).apply()
+
     var onlineLyrics: Boolean
         get() = sp.getBoolean("online_lyrics", true)
         set(v) = sp.edit().putBoolean("online_lyrics", v).apply()

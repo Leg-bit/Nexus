@@ -49,6 +49,16 @@ val LocalOpenDrawer = staticCompositionLocalOf<() -> Unit> { {} }
 val LocalGoTab = staticCompositionLocalOf<(Int) -> Unit> { {} }
 val LocalOpenPlayer = staticCompositionLocalOf<() -> Unit> { {} }
 
+/** Keeps content clear of the camera cut-out: full inset at the sides, half the notch height at the top. Backgrounds still run under the notch. */
+@Composable
+fun Modifier.notchSafe(): Modifier {
+    val d = androidx.compose.ui.platform.LocalDensity.current
+    val top = with(d) { WindowInsets.displayCutout.getTop(d).toDp() } * 0.5f
+    return this
+        .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
+        .padding(top = top)
+}
+
 /** Put on a horizontal list: leftover swipe at the end of the row is swallowed, so it never flips the tab pager. */
 val NoPagerChain = object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
     override fun onPostScroll(

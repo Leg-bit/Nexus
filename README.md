@@ -54,6 +54,11 @@ The Online tab shows a quality badge (e.g. "FLAC 24-bit / 96 kHz"), filters by f
 - Scan inkremental: `MediaDao.sync()` hanya menulis baris yang berubah dan menghapus yang hilang.
 - Sisa fitur video dihapus (`scanVideo`, `continueWatching`). `local.properties.example` disediakan; jangan bagikan `local.properties`.
 
+## v0.10
+- Seek bar digambar ulang: titik selalu tepat di garis. Latar pemutar memakai warna cover (tanpa blur GPU) dengan gerak pelan; aksen mengikuti cover.
+- Lirik: cover besar di setengah kiri, ketuk baris untuk loncat; tombol Tunda/Majukan dihapus. Terjemahan pindah ke baris tombol pemutar.
+- Nav bar kaca (tembus pandang, tanpa blur). Pilihan tema Sistem/Terang/Gelap. Pengaturan disederhanakan. Jarak atas halaman separuh tinggi notch.
+
 ## v0.9.1
 - Padding notch: latar tetap fullscreen, isi halaman dan pemutar menjauh dari notch.
 

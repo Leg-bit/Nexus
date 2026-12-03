@@ -23,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.documentfile.provider.DocumentFile
 import com.nexus.media.player.audio.LyricsRepository
@@ -102,6 +103,7 @@ fun SettingsScreen(vm: LibraryViewModel) {
     var msg by remember { mutableStateOf<String?>(null) }
     var advanced by remember { mutableStateOf(false) }
     var scrobbleOpen by remember { mutableStateOf(false) }
+    val theme by c.themeMode.collectAsState()
     var keywordsOpen by remember { mutableStateOf(false) }
     var cf by remember { mutableFloatStateOf(c.prefs.crossfadeSec.toFloat()) }
     var lbToken by remember { mutableStateOf(c.prefs.lbToken) }
@@ -161,90 +163,51 @@ fun SettingsScreen(vm: LibraryViewModel) {
         }
 
         item {
+            SettingsGroup("Tampilan") {
+                Pref("Tema", when (theme) { "light" -> "Terang"; "dark" -> "Gelap"; else -> "Ikuti sistem" }, below = {
+                    Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("system" to "Sistem", "light" to "Terang", "dark" to "Gelap").forEach { (key, label) ->
+                            val on = theme == key
+                            Text(
+                                label,
+                                color = if (on) MaterialTheme.colorScheme.background else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.clip(RoundedCornerShape(50))
+                                    .background(if (on) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.surfaceVariant)
+                                    .clickable { c.setThemeMode(key) }.padding(horizontal = 16.dp, vertical = 8.dp)
+                            )
+                        }
+                    }
+                })
+            }
+        }
+
+        item {
             SettingsGroup("Pustaka") {
                 Pref(
-                    "Pindai ulang media", if (scanning) "Memindai…" else "${music.size} lagu terindeks",
+                    "Pindai ulang media", if (scanning) "Memindai…" else "${music.size} lagu",
                     onClick = if (scanning) null else ({ c.repository.rescan() }),
                     trailing = { if (scanning) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) }
                 )
                 Hairline()
-                LinkPref("Tambah folder", "Pilih folder lewat SAF") { addFolder.launch(null) }
+                LinkPref("Tambah folder") { addFolder.launch(null) }
+                Hairline()
+                SwitchPref("Hanya musik", "Abaikan rekaman dan nada dering", filter.onlyMusic) {
+                    c.prefs.setFilter(filter.copy(onlyMusic = it))
+                }
             }
         }
 
         item {
             SettingsGroup("Pemutaran") {
-                Pref("Batas volume", "${(vol * 100).toInt()}%", below = {
-                    Slider(value = vol, onValueChange = { vol = it; c.player.setVolume(it) }, valueRange = 0.05f..1f)
-                })
-                Hairline()
-                Pref(
-                    "Crossfade", if (cf < 1f) "Mati" else "${cf.toInt()} detik, fade out lalu fade in",
-                    below = {
-                        Slider(
-                            value = cf, onValueChange = { cf = it }, valueRange = 0f..12f, steps = 11,
-                            onValueChangeFinished = { c.prefs.crossfadeSec = cf.toInt() }
-                        )
-                    }
-                )
-                Hairline()
-                SwitchPref("ReplayGain", "Samakan kerasnya antar lagu dari tag file, hanya menurunkan", replayGain) {
+                SwitchPref("ReplayGain", "Samakan kerasnya antar lagu", replayGain) {
                     replayGain = it; c.prefs.replayGain = it
                 }
                 Hairline()
-                LinkPref("Equalizer", "Preset sistem dan EQ 10 band") { showEq = true }
-            }
-        }
-
-        item {
-            SettingsGroup("Lirik") {
-                SwitchPref("Cari lirik online", "Memakai LRCLIB saat lagu tidak punya file lirik", online) {
+                LinkPref("Equalizer") { showEq = true }
+                Hairline()
+                SwitchPref("Cari lirik online", "Dipakai saat lagu tidak punya file lirik", online) {
                     online = it; c.prefs.onlineLyrics = it
                 }
-                Hairline()
-                Pref("Hapus cache lirik", "Lirik online diunduh ulang saat dibutuhkan", onClick = {
-                    LyricsRepository.clearCache(ctx); com.nexus.media.player.audio.LyricsTranslator.clearCache(ctx); msg = "Cache lirik dihapus"
-                })
-            }
-        }
-
-        item {
-            SettingsGroup("Filter musik") {
-                Pref("Durasi minimum", "${minSec.toInt()} detik", below = {
-                    Slider(
-                        value = minSec, onValueChange = { minSec = it },
-                        onValueChangeFinished = { c.prefs.setFilter(filter.copy(minDurationSec = minSec.toInt())) },
-                        valueRange = 0f..180f, steps = 35
-                    )
-                })
-                Hairline()
-                SwitchPref("Hanya musik", "Abaikan rekaman, nada dering, dan audio non-musik", filter.onlyMusic) {
-                    c.prefs.setFilter(filter.copy(onlyMusic = it))
-                }
-                Hairline()
-                Pref(
-                    "Sembunyikan berdasarkan kata", if (filter.excludeKeywords.isBlank()) "Belum diatur" else filter.excludeKeywords,
-                    onClick = { keywordsOpen = !keywordsOpen },
-                    trailing = { Icon(if (keywordsOpen) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
-                    below = {
-                        AnimatedVisibility(keywordsOpen) {
-                            Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedTextField(
-                                    kw, { kw = it }, label = { Text("Lokasi atau judul mengandung") },
-                                    supportingText = { Text("Pisahkan dengan koma, mis. dubbing,/android/") },
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                                Button(onClick = { c.prefs.setFilter(filter.copy(excludeKeywords = kw)) }) { Text("Terapkan") }
-                            }
-                        }
-                    }
-                )
-                Hairline()
-                Pref(
-                    "Item disembunyikan manual", "${hiddenIds.size} item",
-                    onClick = if (hiddenIds.isNotEmpty()) ({ c.prefs.clearHiddenIds() }) else null,
-                    trailing = { if (hiddenIds.isNotEmpty()) Text("Tampilkan semua", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge) }
-                )
             }
         }
 
