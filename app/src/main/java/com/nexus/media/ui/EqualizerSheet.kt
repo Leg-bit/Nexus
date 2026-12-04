@@ -19,17 +19,14 @@ import com.nexus.media.di.AppContainer
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun EqualizerSheet(c: AppContainer, onDismiss: () -> Unit) {
+fun EqualizerSheet(c: AppContainer, onDismiss: () -> Unit, embedded: Boolean = false) {
     val eq by c.equalizer.state.collectAsState()
-    var show10 by remember { mutableStateOf(false) }
-    if (show10) Eq10Sheet(c) { show10 = false }
-    GlassSheet(onDismiss = onDismiss) {
+    SheetOrInline(embedded, onDismiss) {
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp).verticalScroll(rememberScrollState())) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("Equalizer", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                 if (eq.available) TextButton(onClick = { c.equalizer.reset() }) { Text("Reset") }
             }
-            OutlinedButton(onClick = { show10 = true }, modifier = Modifier.fillMaxWidth()) { Text("EQ 10 band (DSP)") }
             if (c.prefs.bitPerfect) {
                 Text(
                     "Mode bit-perfect aktif: equalizer tidak dijalankan supaya sinyal tidak diubah. Matikan mode itu di Pengaturan untuk memakai equalizer.",

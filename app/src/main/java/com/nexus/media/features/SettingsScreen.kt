@@ -151,7 +151,7 @@ fun SettingsScreen(vm: LibraryViewModel) {
     )
     val ver = remember { runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: "" }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 112.dp)) {
         item { TopBar("Pengaturan") }
 
         msg?.let { m ->
@@ -310,5 +310,5 @@ fun SettingsScreen(vm: LibraryViewModel) {
             }
         }
     }
-    if (showEq) EqualizerSheet(c) { showEq = false }
+    if (showEq) AudioSheet(c) { showEq = false }
 }

@@ -1,5 +1,6 @@
 package com.nexus.media.ui
 
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.Image
@@ -193,15 +194,37 @@ private fun FullPlayerContent(c: AppContainer, onClose: () -> Unit) {
                         },
                         label = "track"
                     ) { track ->
-                        BoxWithConstraints(Modifier.fillMaxSize().padding(vertical = 14.dp), contentAlignment = Alignment.Center) {
+                        BoxWithConstraints(
+                            Modifier.fillMaxSize().padding(vertical = 14.dp)
+                                // cover view: swipe left/right = next/previous, swipe down = close (lyrics keep their own scrolling)
+                                .pointerInput(lyricsOn) {
+                                    if (lyricsOn) return@pointerInput
+                                    var dx = 0f
+                                    var dy = 0f
+                                    detectDragGestures(
+                                        onDragStart = { dx = 0f; dy = 0f },
+                                        onDragEnd = {
+                                            if (kotlin.math.abs(dx) > kotlin.math.abs(dy)) {
+                                                if (dx < -120f) c.player.next() else if (dx > 120f) c.player.previous()
+                                            } else if (dy > 160f) onClose()
+                                        },
+                                        onDrag = { change, amount -> change.consume(); dx += amount.x; dy += amount.y }
+                                    )
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
                             val s = minOf(maxWidth, maxHeight)
                             // read the constraints here: they are not reachable from inside Row's lambda
-                            val halfSide = minOf((maxWidth - 16.dp) / 2, maxHeight).coerceAtLeast(80.dp)
+                            val coverW = maxWidth * 0.42f
                             when (mode) {
-                                "lyrics" -> Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
-                                        CoverArt(track, st.isPlaying, accent, halfSide / 0.92f)
-                                    }
+                                "lyrics" -> Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                                    // tall cover that runs off the left screen edge (cancels the 24dp page padding), rounded on the inner side only
+                                    Thumb(
+                                        track,
+                                        Modifier.fillMaxHeight().width(coverW).requiredWidth(coverW + 24.dp).offset(x = (-12).dp),
+                                        RoundedCornerShape(topStart = 0.dp, bottomStart = 0.dp, topEnd = 24.dp, bottomEnd = 24.dp)
+                                    )
+                                    Spacer(Modifier.width(16.dp))
                                     LyricsView(
                                         track, pos, c, accent, Modifier.weight(1f).fillMaxHeight(),
                                         onSync = { t -> c.player.seekTo(t); pos = t }   // tap a line to jump there
@@ -308,7 +331,7 @@ private fun FullPlayerContent(c: AppContainer, onClose: () -> Unit) {
                 }
             }
         }
-        "eq" -> EqualizerSheet(c) { sheet = null }
+        "eq" -> AudioSheet(c) { sheet = null }
         "translate" -> TranslateDialog(c) { sheet = null }
         "info" -> GlassSheet(onDismiss = { sheet = null }) {
             val cur = st.current

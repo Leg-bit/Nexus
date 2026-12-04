@@ -52,7 +52,7 @@ fun HomeScreen(vm: LibraryViewModel, nav: NavHostController) {
     val newest by vm.newest.collectAsState()
     val mostPlayed by vm.mostPlayed.collectAsState()
     val al = androidx.compose.ui.Alignment
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 112.dp)) {
         item {
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = al.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -150,7 +150,7 @@ fun MusicScreen(vm: LibraryViewModel, nav: NavHostController) {
         if (songs.isEmpty()) {
             EmptyState("Belum ada musik.")
         } else when (tab) {
-            0 -> LazyColumn(Modifier.fillMaxSize()) {
+            0 -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 112.dp)) {
                 item {
                   Column {
                     Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -176,7 +176,7 @@ fun MusicScreen(vm: LibraryViewModel, nav: NavHostController) {
 
 @Composable
 private fun GroupList(groups: List<Pair<String, List<MediaEntity>>>, kind: String, nav: NavHostController) {
-    LazyColumn(Modifier.fillMaxSize()) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 112.dp)) {
         items(groups, key = { it.first }) { (name, list) ->
             Row(
                 Modifier.fillMaxWidth().clickable { nav.navigate("group/$kind/${enc(name)}") }.padding(horizontal = 16.dp, vertical = 8.dp),
@@ -201,7 +201,7 @@ fun GroupScreen(vm: LibraryViewModel, nav: NavHostController, kind: String, name
     val list = remember(songs, kind, name) { songs.filter { if (kind == "album") it.album == name else it.artist == name } }
     Column(Modifier.fillMaxSize()) {
         TopBar(name, onBack = { nav.popBackStack() })
-        LazyColumn(Modifier.fillMaxSize()) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 112.dp)) {
             item {
                 Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = { c.player.setShuffle(false); c.player.play(list, 0) }) { Text("Putar") }
@@ -220,7 +220,7 @@ fun LibraryScreen(vm: LibraryViewModel, nav: NavHostController) {
     val playlists by vm.playlists.collectAsState()
     var creating by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf("") }
-    LazyColumn(Modifier.fillMaxSize()) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 112.dp)) {
         item { TopBar("Pustaka") }
         item { LinkRow(Icons.Rounded.Favorite, "Favorit") { nav.navigate("favorites") } }
         item { LinkRow(Icons.Rounded.TrendingUp, "Paling sering diputar") { nav.navigate("mostplayed") } }
@@ -288,7 +288,7 @@ fun PlaylistScreen(vm: LibraryViewModel, nav: NavHostController, id: Long) {
                 export.launch((playlists.firstOrNull { it.id == id }?.name ?: "playlist") + ".m3u8")
             }) { Icon(Icons.Rounded.Share, "Ekspor M3U") }
         })
-        LazyColumn(Modifier.fillMaxSize()) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 112.dp)) {
             if (items.isEmpty()) item { EmptyState("Playlist kosong. Tambahkan lewat menu ⋮ pada lagu.") }
             itemsIndexed(items, key = { _, m -> m.id }) { _, m ->
                 MediaRow(m, onClick = { openMedia(ctx, c, m, items) }, onRemove = { vm.removeFromPlaylist(id, m.id) })
@@ -321,7 +321,7 @@ fun FoldersScreen(vm: LibraryViewModel, nav: NavHostController) {
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             cats.forEach { k -> FilterChip(selected = cat == k, onClick = { cat = k }, label = { Text(k) }) }
         }
-        LazyColumn(Modifier.fillMaxSize()) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 112.dp)) {
             if (folders.isEmpty()) item { EmptyState("Belum ada folder berisi media.") }
             items(folders, key = { it.first }) { (path, list) ->
                 Row(
@@ -353,7 +353,7 @@ fun FolderScreen(vm: LibraryViewModel, nav: NavHostController, path: String) {
     val list = remember(all, path) { all.filter { it.folderPath == path } }
     Column(Modifier.fillMaxSize()) {
         TopBar(folderName(path), onBack = { nav.popBackStack() })
-        LazyColumn(Modifier.fillMaxSize()) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 112.dp)) {
             items(list, key = { it.id }) { m ->
                 MediaRow(m, playing = st.current?.id == m.id, onClick = { openMedia(ctx, c, m, list) })
             }
@@ -370,7 +370,7 @@ fun SearchScreen(vm: LibraryViewModel, nav: NavHostController) {
     Column(Modifier.fillMaxSize()) {
         TopBar("Cari", onBack = { nav.popBackStack() })
 GlassSearchField(q, { q = it }, "Judul, artis, album, genre, folder")
-        LazyColumn(Modifier.fillMaxSize()) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 112.dp)) {
             if (q.isNotBlank() && results.isEmpty()) item { EmptyState("Tidak ada hasil.") }
             items(results, key = { it.id }) { m -> MediaRow(m, onClick = { openMedia(ctx, c, m, results) }) }
         }
@@ -384,7 +384,7 @@ fun RecentScreen(vm: LibraryViewModel, nav: NavHostController) {
     val recent by vm.recent.collectAsState()
     Column(Modifier.fillMaxSize()) {
         TopBar("Terakhir diputar", onBack = { nav.popBackStack() })
-        LazyColumn(Modifier.fillMaxSize()) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 112.dp)) {
             if (recent.isEmpty()) item { EmptyState("Belum ada riwayat.") }
             items(recent, key = { it.id }) { m -> MediaRow(m, onClick = { openMedia(ctx, c, m, recent) }) }
         }
@@ -398,7 +398,7 @@ fun DuplicatesScreen(vm: LibraryViewModel, nav: NavHostController) {
     val dups by vm.duplicates.collectAsState()
     Column(Modifier.fillMaxSize()) {
         TopBar("File duplikat", onBack = { nav.popBackStack() })
-        LazyColumn(Modifier.fillMaxSize()) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 112.dp)) {
             if (dups.isEmpty()) item { EmptyState("Tidak ada duplikat (judul + durasi sama).") }
             items(dups, key = { it.id }) { m ->
                 Column {
@@ -485,7 +485,7 @@ private fun SongListScreen(nav: NavHostController, title: String, empty: String,
     val c = LocalContainer.current
     Column(Modifier.fillMaxSize()) {
         TopBar(title, onBack = { nav.popBackStack() })
-        LazyColumn(Modifier.fillMaxSize()) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 112.dp)) {
             if (list.isEmpty()) item { EmptyState(empty) }
             items(list, key = { it.id }) { m -> MediaRow(m, onClick = { openMedia(ctx, c, m, list) }) }
         }

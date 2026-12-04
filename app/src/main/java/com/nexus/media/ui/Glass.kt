@@ -122,3 +122,9 @@ fun GlassAlertDialog(
         }
     }
 }
+
+/** A bottom sheet, or just a column when the content is shown inside another sheet. */
+@Composable
+fun SheetOrInline(embedded: Boolean, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    if (embedded) Column(Modifier.fillMaxWidth(), content = content) else GlassSheet(onDismiss, content)
+}

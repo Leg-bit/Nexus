@@ -27,12 +27,12 @@ private val PRESETS: List<Pair<String, FloatArray>> = listOf(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun Eq10Sheet(c: AppContainer, onDismiss: () -> Unit) {
+fun Eq10Sheet(c: AppContainer, onDismiss: () -> Unit, embedded: Boolean = false) {
     var on by remember { mutableStateOf(c.prefs.dspOn) }
     var pre by remember { mutableFloatStateOf(c.prefs.dspPreamp) }
     val gains = remember { mutableStateListOf<Float>().also { l -> c.prefs.dspGains().forEach { l.add(it) } } }
     fun push() = c.player.setDsp(on, pre, gains.toFloatArray())
-    GlassSheet(onDismiss = onDismiss) {
+    SheetOrInline(embedded, onDismiss) {
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp).verticalScroll(rememberScrollState())) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("Equalizer 10 band", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))

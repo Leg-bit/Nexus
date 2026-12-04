@@ -159,7 +159,7 @@ fun OnlineScreen(nav: NavHostController) {
     Column(Modifier.fillMaxSize()) {
         TopBar("Online")
         GlassSearchField(q, { q = it }, "Cari lagu, artis, album")
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 110.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 112.dp)) {
             item { FormatChips(fmt) { fmt = it } }
             item { ServiceChips(q) }
             when {

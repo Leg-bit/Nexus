@@ -54,6 +54,14 @@ The Online tab shows a quality badge (e.g. "FLAC 24-bit / 96 kHz"), filters by f
 - Scan inkremental: `MediaDao.sync()` hanya menulis baris yang berubah dan menghapus yang hilang.
 - Sisa fitur video dihapus (`scanVideo`, `continueWatching`). `local.properties.example` disediakan; jangan bagikan `local.properties`.
 
+## v0.11
+- Semua daftar diberi ruang bawah supaya baris terakhir tidak tertutup mini player dan nav.
+- Equalizer dan EQ 10 band disatukan dalam satu panel dengan tab Preset | 10 band.
+- Pemutar: geser cover kiri/kanan untuk ganti lagu, geser ke bawah untuk menutup.
+
+## v0.10.1
+- Lirik: cover tinggi di setengah kiri, menempel ke tepi layar, sudut membulat hanya di sisi dalam; lirik di sebelah kanannya.
+
 ## v0.10
 - Seek bar digambar ulang: titik selalu tepat di garis. Latar pemutar memakai warna cover (tanpa blur GPU) dengan gerak pelan; aksen mengikuti cover.
 - Lirik: cover besar di setengah kiri, ketuk baris untuk loncat; tombol Tunda/Majukan dihapus. Terjemahan pindah ke baris tombol pemutar.
