@@ -1,5 +1,6 @@
 package com.nexus.media.ui
 
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -125,6 +126,7 @@ private fun FullPlayerContent(c: AppContainer, onClose: () -> Unit) {
     val sleepEnds by c.player.sleepEndsAt.collectAsState()
     val sleepEot by c.player.sleepEndOfTrack.collectAsState()
     val item = st.current
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val trSet by c.prefs.translate.collectAsState()
     var lyricsOn by remember { mutableStateOf(c.prefs.playerMode == "lyrics") }
     val mode = if (lyricsOn) "lyrics" else "artwork"
@@ -146,6 +148,13 @@ private fun FullPlayerContent(c: AppContainer, onClose: () -> Unit) {
     )
     // tiny copy of the cover scaled up = soft colour wash without a GPU blur (cheap on low-end phones)
     val ambient = remember(bmp) { bmp?.let { Bitmap.createScaledBitmap(it, 24, 24, true).asImageBitmap() } }
+    DisposableEffect(Unit) {
+        c.player.dsp.spectrumOn = true
+        onDispose {
+            c.player.dsp.spectrumOn = false
+            c.visualizer.feed(FloatArray(com.nexus.media.player.audio.DspProcessor.BARS))
+        }
+    }
     val drift by rememberInfiniteTransition(label = "drift").animateFloat(
         1.25f, 1.4f, infiniteRepeatable(tween(26000, easing = LinearEasing), RepeatMode.Reverse), label = "driftScale"
     )
@@ -154,24 +163,11 @@ private fun FullPlayerContent(c: AppContainer, onClose: () -> Unit) {
         while (true) {
             if (!seeking) pos = c.player.player.currentPosition
             dur = c.player.player.duration.coerceAtLeast(0L)
-            delay(if (mode == "lyrics") 50L else 300L)   // fine-grained clock only where lyrics need it
+            delay(if (mode == "lyrics") 80L else 300L)   // fine-grained clock only where lyrics need it
         }
     }
 
-    // Outside Scaffold/Surface the default content colour is black -> force white so every icon is visible.
-    CompositionLocalProvider(LocalContentColor provides Color.White) {
-        Box(
-            Modifier.fillMaxSize().background(Color(0xFF0F0F10))
-                .pointerInput(Unit) {}
-        ) {
-            Crossfade(ambient, animationSpec = tween(700), label = "ambient") { img ->
-                if (img != null) Image(
-                    img, null, contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = drift; scaleY = drift; alpha = 0.5f }
-                )
-            }
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.35f), Color.Black.copy(alpha = 0.80f)))))
-            Column(Modifier.fillMaxSize().notchSafe().padding(horizontal = 24.dp, vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    val header: @Composable () -> Unit = {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onClose) { Icon(Icons.Rounded.KeyboardArrowDown, "Tutup", tint = Color.White, modifier = Modifier.size(32.dp)) }
                     Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -181,13 +177,14 @@ private fun FullPlayerContent(c: AppContainer, onClose: () -> Unit) {
                     }
                     Spacer(Modifier.width(48.dp))
                 }
-                if (item == null) {
-                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { Text("Belum ada lagu diputar", color = Color.White) }
-                } else {
-                    val cur: MediaEntity = item
+    }
+    val emptyState: @Composable (Modifier) -> Unit = { mod ->
+        Box(mod, contentAlignment = Alignment.Center) { Text("Belum ada lagu diputar", color = Color.White) }
+    }
+    val contentArea: @Composable (MediaEntity, Modifier) -> Unit = { cur, mod ->
                     AnimatedContent(
                         targetState = cur,
-                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        modifier = mod,
                         transitionSpec = {
                             (fadeIn(tween(320)) + slideInHorizontally(tween(380)) { dir * it / 3 }) togetherWith
                                 (fadeOut(tween(220)) + slideOutHorizontally(tween(380)) { -dir * it / 3 })
@@ -217,16 +214,22 @@ private fun FullPlayerContent(c: AppContainer, onClose: () -> Unit) {
                             // read the constraints here: they are not reachable from inside Row's lambda
                             val coverW = maxWidth * 0.42f
                             when (mode) {
-                                "lyrics" -> Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-                                    // tall cover that runs off the left screen edge (cancels the 24dp page padding), rounded on the inner side only
-                                    Thumb(
-                                        track,
-                                        Modifier.fillMaxHeight().width(coverW).requiredWidth(coverW + 24.dp).offset(x = (-12).dp),
-                                        RoundedCornerShape(topStart = 0.dp, bottomStart = 0.dp, topEnd = 24.dp, bottomEnd = 24.dp)
-                                    )
-                                    Spacer(Modifier.width(16.dp))
+                                "lyrics" -> Column(Modifier.fillMaxSize()) {
+                                    // Spotify-style: a compact now-playing strip on top, lyrics get the full width below
+                                    val isFav = track.id in c.favoriteIds.collectAsState().value
+                                    Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Thumb(track, Modifier.size(56.dp), RoundedCornerShape(8.dp))
+                                        Spacer(Modifier.width(12.dp))
+                                        Column(Modifier.weight(1f)) {
+                                            Text(track.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Color.White)
+                                            Text(track.artist, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Color(0xFFA1A1A6))
+                                        }
+                                        BounceIconButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); c.toggleFavorite(track.id) }) {
+                                            Icon(if (isFav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, "Favorit", tint = if (isFav) accent else Color.White.copy(alpha = 0.85f))
+                                        }
+                                    }
                                     LyricsView(
-                                        track, pos, c, accent, Modifier.weight(1f).fillMaxHeight(),
+                                        track, pos, c, accent, Modifier.weight(1f).fillMaxWidth(),
                                         onSync = { t -> c.player.seekTo(t); pos = t }   // tap a line to jump there
                                     )
                                 }
@@ -234,11 +237,10 @@ private fun FullPlayerContent(c: AppContainer, onClose: () -> Unit) {
                             }
                         }
                     }
-                    Column(
-                        Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                    run {
+    }
+    val controlsPanel: @Composable (MediaEntity, Modifier) -> Unit = { cur, mod ->
+        Column(mod, horizontalAlignment = Alignment.CenterHorizontally) {
+                    if (!lyricsOn) {
                         AnimatedContent(
                             targetState = cur,
                             modifier = Modifier.fillMaxWidth(),
@@ -252,7 +254,7 @@ private fun FullPlayerContent(c: AppContainer, onClose: () -> Unit) {
                                     Text(t.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Color.White)
                                     Text(t.artist, color = Color(0xFFA1A1A6), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
-                                BounceIconButton(onClick = { c.toggleFavorite(t.id) }) {
+                                BounceIconButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); c.toggleFavorite(t.id) }) {
                                     Icon(if (isFav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, "Favorit", tint = if (isFav) accent else Color.White.copy(alpha = 0.85f), modifier = Modifier.size(28.dp))
                                 }
                             }
@@ -305,7 +307,46 @@ private fun FullPlayerContent(c: AppContainer, onClose: () -> Unit) {
                         BounceIconButton(onClick = { sheet = "eq" }) { Icon(Icons.Rounded.Equalizer, "Equalizer", tint = Color.White) }
                     }
                     }
-                                    }
+    }
+
+    // Outside Scaffold/Surface the default content colour is black -> force white so every icon is visible.
+    CompositionLocalProvider(LocalContentColor provides Color.White) {
+        Box(
+            Modifier.fillMaxSize().background(Color(0xFF0F0F10))
+                .pointerInput(Unit) {}
+        ) {
+            Crossfade(ambient, animationSpec = tween(700), label = "ambient") { img ->
+                if (img != null) Image(
+                    img, null, contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = drift; scaleY = drift; alpha = 0.5f }
+                )
+            }
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.35f), Color.Black.copy(alpha = 0.80f)))))
+            AmbientGlow(c, accent, st.isPlaying)
+            // tablets, foldables and landscape phones: cover or lyrics on the left, controls on the right
+            val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 600
+            val page = Modifier.fillMaxSize().notchSafe().padding(horizontal = 24.dp, vertical = 12.dp)
+            if (!wide) {
+                Column(page, horizontalAlignment = Alignment.CenterHorizontally) {
+                    header()
+                    if (item == null) emptyState(Modifier.weight(1f).fillMaxWidth())
+                    else {
+                        contentArea(item, Modifier.weight(1f).fillMaxWidth())
+                        controlsPanel(item, Modifier.fillMaxWidth().padding(vertical = 8.dp))
+                    }
+                }
+            } else {
+                Row(page) {
+                    Column(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
+                        header()
+                        if (item == null) emptyState(Modifier.weight(1f).fillMaxWidth())
+                        else contentArea(item, Modifier.weight(1f).fillMaxWidth())
+                    }
+                    Spacer(Modifier.width(32.dp))
+                    Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.Center) {
+                        if (item != null) controlsPanel(item, Modifier.fillMaxWidth())
+                    }
+                }
             }
         }
     }
@@ -367,248 +408,3 @@ private fun FullPlayerContent(c: AppContainer, onClose: () -> Unit) {
         )
     }
 }
-
-@Composable
-private fun CoverArt(item: MediaEntity, playing: Boolean, accent: Color, size: Dp) {
-    val scale by animateFloatAsState(if (playing) 1f else 0.94f, tween(240), label = "cover")
-    val shape = RoundedCornerShape(16.dp)
-    Box(
-        Modifier.size(size * 0.92f).graphicsLayer { scaleX = scale; scaleY = scale }
-            .clip(shape)
-            .border(1.dp, Color.White.copy(alpha = 0.08f), shape)
-    ) {
-        Thumb(item, Modifier.fillMaxSize(), shape)
-    }
-}
-
-private data class LyricsUi(val loading: Boolean, val lines: List<LyricLine>, val estimated: Boolean = false, val diffSec: Double? = null)
-
-@Composable
-private fun LyricsView(item: MediaEntity, posMs: Long, c: AppContainer, accent: Color, modifier: Modifier, onSync: (Long) -> Unit = {}) {
-    val ctx = LocalContext.current
-    var uriStr by remember(item.id) { mutableStateOf(c.prefs.lyricsUri(item.id)) }
-    var retry by remember(item.id) { mutableIntStateOf(0) }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u: Uri? ->
-        if (u != null) {
-            runCatching { ctx.contentResolver.takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-            c.prefs.setLyricsUri(item.id, u.toString())
-            uriStr = u.toString()
-        }
-    }
-    val ui by produceState(LyricsUi(true, emptyList()), uriStr, item.id, retry) {
-        val saved = uriStr
-        value = LyricsUi(true, emptyList())
-        var lyricDur: Double? = null
-        val parsed = withContext(Dispatchers.IO) {
-            // order: picked file -> <lagu>.lrc beside the audio -> online (LRCLIB)
-            var raw: String? = if (saved != null) {
-                runCatching { decodeLyricsBytes(ctx.contentResolver.openInputStream(Uri.parse(saved))!!.use { it.readBytes() }) }.getOrNull()
-            } else null
-            if (raw == null) raw = loadSidecarLyrics(ctx, Uri.parse(item.uri))
-            if (raw == null && c.prefs.onlineLyrics) raw = LyricsRepository.online(ctx, item, force = retry > 0)
-            lyricDur = raw?.let { Regex("\\[x-dur:([0-9.]+)\\]").find(it)?.groupValues?.get(1)?.toDoubleOrNull() }
-            if (raw == null) emptyList() else parseLyrics(raw)
-        }
-        val plainOnly = parsed.isNotEmpty() && parsed.first().timeMs < 0
-        value = LyricsUi(false, if (plainOnly) estimateTimings(parsed, item.duration) else parsed, plainOnly, lyricDur?.let { item.duration / 1000.0 - it })
-    }
-    val trSet by c.prefs.translate.collectAsState()
-    val tr by produceState(TrResult(), ui.lines, trSet.on, trSet.target, item.id) {
-        if (!trSet.on || ui.lines.isEmpty()) { value = TrResult(); return@produceState }
-        value = TrResult(busy = true)
-        value = LyricsTranslator.translate(ctx, item.id, ui.lines, trSet.target)
-    }
-    if (ui.loading) {
-        Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-            CircularProgressIndicator(color = accent)
-            Spacer(Modifier.height(12.dp))
-            Text("Mencari lirik…", color = Color.White.copy(alpha = 0.7f))
-        }
-    } else if (ui.lines.isEmpty()) {
-        Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-            Text("Lirik tidak ditemukan", color = Color.White, fontWeight = FontWeight.SemiBold)
-            Text(
-                "Lagu tanpa tag/artis jelas sering tidak ada di database lirik online.",
-                color = Color.White.copy(alpha = 0.6f), textAlign = TextAlign.Center, modifier = Modifier.padding(16.dp)
-            )
-            Button(onClick = { retry++ }, colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color.White)) { Text("Cari online lagi") }
-            TextButton(onClick = { picker.launch(arrayOf("*/*")) }) { Text("Pilih file lirik (.lrc / .txt)", color = Color.White) }
-        }
-    } else {
-        val lines = tr.lines ?: ui.lines
-        val synced = lines.first().timeMs >= 0
-        val cur = if (synced) lines.indexOfLast { it.timeMs <= posMs + 60 }.coerceAtLeast(0) else -1
-        val ls = rememberLazyListState()
-        var viewportH by remember { mutableIntStateOf(0) }
-        val density = LocalDensity.current
-        // The current line slides up to ~30% from the top; previous lines drift above and fade.
-        LaunchedEffect(cur, viewportH) {
-            if (cur < 0 || viewportH <= 0) return@LaunchedEffect
-            val targetY = viewportH * 0.30f
-            val info = ls.layoutInfo.visibleItemsInfo.firstOrNull { it.index == cur }
-            if (info != null) {
-                // smooth glide: the new line slides up while the previous ones drift away
-                ls.animateScrollBy(info.offset - targetY, tween(650, easing = FastOutSlowInEasing))
-            } else {
-                ls.animateScrollToItem(cur, scrollOffset = -targetY.toInt())
-            }
-        }
-        LazyColumn(
-            modifier
-                .onSizeChanged { viewportH = it.height }
-                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                .drawWithContent {
-                    drawContent()
-                    drawRect(
-                        brush = Brush.verticalGradient(
-                            0f to Color.Transparent, 0.10f to Color.Black, 0.82f to Color.Black, 1f to Color.Transparent
-                        ),
-                        blendMode = BlendMode.DstIn
-                    )
-                },
-            state = ls,
-            contentPadding = PaddingValues(top = 24.dp, bottom = with(density) { (viewportH * 0.7f).toDp() })
-        ) {
-            itemsIndexed(lines) { i, l ->
-                val active = i == cur
-                val dist = if (cur < 0) 0 else i - cur
-                val scale by animateFloatAsState(
-                    if (active || !synced) 1f else 0.80f,
-                    tween(220), label = "lineScale"
-                )
-                val alpha by animateFloatAsState(
-                    when {
-                        !synced -> 0.92f
-                        active -> 1f
-                        dist < 0 -> 0.30f
-                        else -> 0.50f
-                    },
-                    tween(450), label = "lineAlpha"
-                )
-                val parts = l.text.split("\n")
-                val rtl = isRtlText(parts[0])
-                Column(
-                    Modifier.fillMaxWidth()
-                        .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) {
-                            if (synced && !ui.estimated && l.timeMs >= 0) onSync(l.timeMs)
-                        }
-                        .padding(horizontal = 8.dp, vertical = 10.dp)
-                        .graphicsLayer {
-                            scaleX = scale
-                            scaleY = scale
-                            this.alpha = alpha
-                            transformOrigin = TransformOrigin(if (rtl) 1f else 0f, 0.5f)
-                        }
-                ) {
-                    parts.forEachIndexed { k, line ->
-                        Text(
-                            if (active && k == 0 && synced && !ui.estimated && tr.lines == null && l.words.isNotEmpty()) karaoke(l, line, lines.getOrNull(i + 1)?.timeMs, posMs, true) else AnnotatedString(line),
-                            modifier = Modifier.fillMaxWidth(),
-                            color = Color.White.copy(alpha = if (k == 0) 1f else 0.7f),
-                            fontSize = if (k == 0) 21.sp else 15.sp,
-                            lineHeight = if (k == 0) 27.sp else 20.sp,
-                            fontWeight = if (k == 0) FontWeight.SemiBold else FontWeight.Normal,
-                            textAlign = TextAlign.Start
-                        )
-                    }
-                }
-            }
-            item {
-                Column {
-                    if (tr.busy) {
-                        Text(
-                            "Menerjemahkan… (pertama kali mengunduh model bahasa)",
-                            style = MaterialTheme.typography.bodySmall, color = accent,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                        )
-                    }
-                    tr.message?.let {
-                        Text(
-                            it, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.6f),
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                        )
-                    }
-                    if (ui.estimated) {
-                        Text(
-                            "Lirik tanpa timestamp: waktu sorotnya diperkirakan.",
-                            style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.5f),
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                        )
-                    }
-                    TextButton(onClick = { picker.launch(arrayOf("*/*")) }) { Text("Ganti file lirik", color = accent) }
-                }
-            }
-        }
-    }
-}
-
-
-/** Karaoke fill: per word when the file has enhanced-LRC word tags, otherwise a sweep across the line. */
-private fun karaoke(l: LyricLine, text: String, nextMs: Long?, pos: Long, useWords: Boolean): AnnotatedString {
-    val lit = SpanStyle(color = Color.White)
-    val dim = SpanStyle(color = Color.White.copy(alpha = 0.42f))
-    return buildAnnotatedString {
-        if (useWords && l.words.isNotEmpty()) {
-            l.words.forEachIndexed { i, w ->
-                val end = l.words.getOrNull(i + 1)?.timeMs ?: (nextMs ?: (w.timeMs + 600))
-                val frac = ((pos - w.timeMs).toFloat() / (end - w.timeMs).coerceAtLeast(1)).coerceIn(0f, 1f)
-                val n = (w.text.length * frac).toInt()
-                withStyle(lit) { append(w.text.take(n)) }
-                withStyle(dim) { append(w.text.drop(n)) }
-            }
-        } else {
-            val dur = ((nextMs ?: (l.timeMs + 4000)) - l.timeMs).coerceIn(800L, 8000L)
-            val frac = ((pos - l.timeMs).toFloat() / dur).coerceIn(0f, 1f)
-            val n = (text.length * frac).toInt()
-            withStyle(lit) { append(text.take(n)) }
-            withStyle(dim) { append(text.drop(n)) }
-        }
-    }
-}
-
-private fun langName(code: String): String =
-    java.util.Locale(code).getDisplayLanguage(java.util.Locale.getDefault()).replaceFirstChar { it.uppercase() }
-
-private val translateLanguages: List<String> by lazy {
-    val all = com.google.mlkit.nl.translate.TranslateLanguage.getAllLanguages()
-    val top = listOf("id", "en", "ja", "ko", "zh", "ar", "es", "fr", "de", "pt", "ru", "hi", "th", "vi", "ms", "tr", "it")
-    top.filter { it in all } + all.filter { it !in top }.sortedBy { langName(it) }
-}
-
-/** Button under the cover in lyrics mode: choose the target language and switch translation on/off. */
-@Composable
-private fun TranslateDialog(c: AppContainer, onDismiss: () -> Unit) {
-    val set by c.prefs.translate.collectAsState()
-    GlassAlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Terjemahan lirik") },
-        text = {
-            Column {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Tampilkan terjemahan", Modifier.weight(1f))
-                    Switch(checked = set.on, onCheckedChange = { c.prefs.setTranslate(set.copy(on = it)) })
-                }
-                Text("Ke bahasa:", Modifier.padding(top = 12.dp, bottom = 4.dp), style = MaterialTheme.typography.labelLarge)
-                LazyColumn(Modifier.heightIn(max = 300.dp)) {
-                    items(translateLanguages) { code ->
-                        Row(
-                            Modifier.fillMaxWidth().clickable { c.prefs.setTranslate(set.copy(on = true, target = code)) }.padding(vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            RadioButton(selected = set.target == code, onClick = null)
-                            Spacer(Modifier.width(10.dp))
-                            Text(langName(code))
-                        }
-                    }
-                }
-                Text(
-                    "Diterjemahkan di perangkat. Model bahasa (sekitar 30 MB per bahasa) diunduh sekali, setelah itu bisa offline.",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 10.dp)
-                )
-            }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Selesai") } }
-    )
-}
-

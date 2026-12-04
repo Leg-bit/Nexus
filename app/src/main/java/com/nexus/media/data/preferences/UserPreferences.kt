@@ -75,17 +75,22 @@ class UserPreferences(context: Context) {
     fun setLyricsOffset(id: String, ms: Long) = sp.edit().putLong("lyr_off_$id", ms).apply()
 
     var lbToken: String
-        get() = sp.getString("lb_token", "") ?: ""
-        set(v) = sp.edit().putString("lb_token", v.trim()).apply()
+        get() = com.nexus.media.core.security.SecretStore.decrypt(sp.getString("lb_token", "") ?: "")
+        set(v) = sp.edit().putString("lb_token", com.nexus.media.core.security.SecretStore.encrypt(v.trim())).apply()
     var lfmKey: String
-        get() = sp.getString("lfm_key", "") ?: ""
-        set(v) = sp.edit().putString("lfm_key", v.trim()).apply()
+        get() = com.nexus.media.core.security.SecretStore.decrypt(sp.getString("lfm_key", "") ?: "")
+        set(v) = sp.edit().putString("lfm_key", com.nexus.media.core.security.SecretStore.encrypt(v.trim())).apply()
     var lfmSecret: String
-        get() = sp.getString("lfm_secret", "") ?: ""
-        set(v) = sp.edit().putString("lfm_secret", v.trim()).apply()
+        get() = com.nexus.media.core.security.SecretStore.decrypt(sp.getString("lfm_secret", "") ?: "")
+        set(v) = sp.edit().putString("lfm_secret", com.nexus.media.core.security.SecretStore.encrypt(v.trim())).apply()
     var lfmSession: String
-        get() = sp.getString("lfm_session", "") ?: ""
-        set(v) = sp.edit().putString("lfm_session", v).apply()
+        get() = com.nexus.media.core.security.SecretStore.decrypt(sp.getString("lfm_session", "") ?: "")
+        set(v) = sp.edit().putString("lfm_session", com.nexus.media.core.security.SecretStore.encrypt(v)).apply()
+
+    /** Scrobbles that could not be sent yet (JSON array), retried later. */
+    var scrobbleQueue: String
+        get() = sp.getString("scrobble_queue", "") ?: ""
+        set(v) = sp.edit().putString("scrobble_queue", v).apply()
 
     /** "system", "light" or "dark". */
     var themeMode: String

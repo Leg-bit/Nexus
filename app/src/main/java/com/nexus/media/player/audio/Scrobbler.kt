@@ -12,20 +12,29 @@ import java.net.URL
 import java.net.URLEncoder
 import java.security.MessageDigest
 
-/** Scrobbles to ListenBrainz (token) and/or Last.fm (api key + secret + session). Rule: >30 s track, played 50% or 4 min. */
+/**
+ * Scrobbles to ListenBrainz (token) and/or Last.fm (api key + secret + session).
+ * Rule: track longer than 30 s, played 50% or 4 minutes. Failed sends are kept on disk and retried later.
+ */
 class Scrobbler(private val prefs: UserPreferences, private val scope: CoroutineScope) {
+    private data class Track(val artist: String, val title: String, val album: String)
+
     private var curId: String? = null
     private var startedAt = 0L
     private var listened = 0L
     private var lastPos = 0L
     private var sent = false
+    private var flushed = false
+
+    private fun Track.of(m: MediaEntity) = Track(m.artist, m.title, if (m.album.startsWith("<")) "" else m.album)
 
     fun tick(m: MediaEntity?, posMs: Long, playing: Boolean, durMs: Long) {
         if (m == null || !enabled()) return
+        if (!flushed) { flushed = true; scope.launch(Dispatchers.IO) { flush() } }   // retry what failed last time
         if (m.id != curId) {
             curId = m.id; startedAt = System.currentTimeMillis() / 1000
             listened = 0; lastPos = posMs; sent = false
-            if (valid(m)) scope.launch(Dispatchers.IO) { nowPlaying(m) }
+            if (valid(m)) scope.launch(Dispatchers.IO) { nowPlaying(Track("", "", "").of(m)) }
             return
         }
         val d = posMs - lastPos
@@ -34,39 +43,83 @@ class Scrobbler(private val prefs: UserPreferences, private val scope: Coroutine
         if (!sent && durMs > 30_000 && valid(m) && listened >= minOf(durMs / 2, 240_000L)) {
             sent = true
             val ts = startedAt
-            scope.launch(Dispatchers.IO) { submit(m, ts) }
+            val t = Track("", "", "").of(m)
+            scope.launch(Dispatchers.IO) { submit(t, ts) }
         }
     }
 
     private fun enabled() = prefs.lbToken.isNotBlank() || prefs.lfmSession.isNotBlank()
     private fun valid(m: MediaEntity) = m.artist.isNotBlank() && !m.artist.startsWith("<") && m.title.isNotBlank()
 
-    private fun nowPlaying(m: MediaEntity) {
-        if (prefs.lbToken.isNotBlank()) runCatching { lb("playing_now", m, null) }
-        if (prefs.lfmSession.isNotBlank()) runCatching { lfm("track.updateNowPlaying", m, null) }
+    private fun nowPlaying(t: Track) {
+        if (prefs.lbToken.isNotBlank()) runCatching { lb("playing_now", t, null) }
+        if (prefs.lfmSession.isNotBlank()) runCatching { lfm("track.updateNowPlaying", t, null) }
     }
 
-    private fun submit(m: MediaEntity, ts: Long) {
-        if (prefs.lbToken.isNotBlank()) retry { lb("single", m, ts) }
-        if (prefs.lfmSession.isNotBlank()) retry { lfm("track.scrobble", m, ts) }
+    private fun submit(t: Track, ts: Long) {
+        var anyOk = false
+        if (prefs.lbToken.isNotBlank()) {
+            if (runCatching { lb("single", t, ts) }.isSuccess) anyOk = true else enqueue("lb", t, ts)
+        }
+        if (prefs.lfmSession.isNotBlank()) {
+            if (runCatching { lfm("track.scrobble", t, ts) }.isSuccess) anyOk = true else enqueue("lfm", t, ts)
+        }
+        if (anyOk) flush()   // network is up: send what was waiting
     }
 
-    private fun retry(block: () -> Unit) {
-        repeat(3) { i -> if (runCatching(block).isSuccess) return; Thread.sleep(2000L * (i + 1)) }
+    // ---- offline queue (JSON in preferences) ----
+    private val lock = Any()
+
+    private fun enqueue(svc: String, t: Track, ts: Long) = synchronized(lock) {
+        val arr = runCatching { JSONArray(prefs.scrobbleQueue.ifBlank { "[]" }) }.getOrDefault(JSONArray())
+        arr.put(JSONObject().put("svc", svc).put("artist", t.artist).put("title", t.title).put("album", t.album).put("ts", ts))
+        val keep = JSONArray()
+        for (i in maxOf(0, arr.length() - 500) until arr.length()) keep.put(arr.get(i))   // cap the queue at 500
+        prefs.scrobbleQueue = keep.toString()
     }
 
-    private fun lb(type: String, m: MediaEntity, ts: Long?) {
-        val meta = JSONObject().put("artist_name", m.artist).put("track_name", m.title)
-        if (m.album.isNotBlank() && !m.album.startsWith("<")) meta.put("release_name", m.album)
+    private fun flush() {
+        val items = synchronized(lock) {
+            val arr = runCatching { JSONArray(prefs.scrobbleQueue.ifBlank { "[]" }) }.getOrDefault(JSONArray())
+            prefs.scrobbleQueue = ""
+            (0 until arr.length()).map { arr.getJSONObject(it) }
+        }
+        if (items.isEmpty()) return
+        val now = System.currentTimeMillis() / 1000
+        val failed = ArrayList<JSONObject>()
+        var offline = false
+        for (o in items) {
+            if (now - o.optLong("ts") > 14 * 86400) continue   // too old, services refuse it
+            if (offline) { failed += o; continue }
+            val t = Track(o.optString("artist"), o.optString("title"), o.optString("album"))
+            val ok = runCatching {
+                when (o.optString("svc")) {
+                    "lb" -> if (prefs.lbToken.isNotBlank()) lb("single", t, o.optLong("ts"))
+                    "lfm" -> if (prefs.lfmSession.isNotBlank()) lfm("track.scrobble", t, o.optLong("ts"))
+                }
+                Unit
+            }.isSuccess
+            if (!ok) { failed += o; offline = true }
+        }
+        if (failed.isNotEmpty()) synchronized(lock) {
+            val arr = runCatching { JSONArray(prefs.scrobbleQueue.ifBlank { "[]" }) }.getOrDefault(JSONArray())
+            failed.forEach { arr.put(it) }
+            prefs.scrobbleQueue = arr.toString()
+        }
+    }
+
+    private fun lb(type: String, t: Track, ts: Long?) {
+        val meta = JSONObject().put("artist_name", t.artist).put("track_name", t.title)
+        if (t.album.isNotBlank()) meta.put("release_name", t.album)
         val item = JSONObject().put("track_metadata", meta)
         if (ts != null) item.put("listened_at", ts)
         val body = JSONObject().put("listen_type", type).put("payload", JSONArray().put(item)).toString()
         post("https://api.listenbrainz.org/1/submit-listens", body.toByteArray(), "application/json", "Token " + prefs.lbToken)
     }
 
-    private fun lfm(method: String, m: MediaEntity, ts: Long?) {
-        val p = sortedMapOf("method" to method, "artist" to m.artist, "track" to m.title, "api_key" to prefs.lfmKey, "sk" to prefs.lfmSession)
-        if (m.album.isNotBlank() && !m.album.startsWith("<")) p["album"] = m.album
+    private fun lfm(method: String, t: Track, ts: Long?) {
+        val p = sortedMapOf("method" to method, "artist" to t.artist, "track" to t.title, "api_key" to prefs.lfmKey, "sk" to prefs.lfmSession)
+        if (t.album.isNotBlank()) p["album"] = t.album
         if (ts != null) p["timestamp"] = ts.toString()
         lastfmCall(p, prefs.lfmSecret)
     }

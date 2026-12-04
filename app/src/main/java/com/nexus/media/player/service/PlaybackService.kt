@@ -12,7 +12,7 @@ import com.nexus.media.data.local.entities.MediaEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.CommandButton
 import androidx.media3.session.LibraryResult
@@ -196,9 +196,11 @@ class PlaybackService : MediaLibraryService() {
 
             private fun fromController(items: List<MediaItem>, start: Int) {
                 val ids = items.map { it.mediaId }
-                val found = runBlocking(Dispatchers.IO) { container.db.media().byIds(ids) }.associateBy { it.id }
-                val list = ids.mapNotNull { found[it] }
-                if (list.isNotEmpty()) pm.play(list, start.coerceIn(0, list.lastIndex))
+                container.appScope.launch(Dispatchers.IO) {
+                    val found = container.db.media().byIds(ids).associateBy { it.id }
+                    val list = ids.mapNotNull { found[it] }
+                    if (list.isNotEmpty()) withContext(Dispatchers.Main) { pm.play(list, start.coerceIn(0, list.lastIndex)) }
+                }
             }
             override fun setMediaItem(mediaItem: MediaItem) = fromController(listOf(mediaItem), 0)
             override fun setMediaItem(mediaItem: MediaItem, startPositionMs: Long) = fromController(listOf(mediaItem), 0)

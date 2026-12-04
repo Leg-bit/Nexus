@@ -75,11 +75,12 @@ class PlayerManager(
     private val _state = MutableStateFlow(PlayerUiState())
     val state: StateFlow<PlayerUiState> = _state.asStateFlow()
 
-    private val _sleepEndsAt = MutableStateFlow<Long?>(null)
-    val sleepEndsAt: StateFlow<Long?> = _sleepEndsAt.asStateFlow()
-    private val _sleepEndOfTrack = MutableStateFlow(false)
-    val sleepEndOfTrack: StateFlow<Boolean> = _sleepEndOfTrack.asStateFlow()
-    private var sleepJob: Job? = null
+    private val sleep = SleepTimer(scope, player)
+    val sleepEndsAt: StateFlow<Long?> get() = sleep.endsAt
+    val sleepEndOfTrack: StateFlow<Boolean> get() = sleep.endOfTrack
+    fun startSleepTimer(minutes: Int) = sleep.startIn(minutes)
+    fun startSleepAtTrackEnd() = sleep.startAtTrackEnd()
+    fun cancelSleepTimer() = sleep.cancel()
     private var headroom = 1f
     private var rgFactor = 1f
     private var controllerFuture: ListenableFuture<MediaController>? = null
@@ -118,16 +119,13 @@ class PlayerManager(
             }
 
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
-                if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM && _sleepEndOfTrack.value) {
-                    _sleepEndOfTrack.value = false
-                    player.pauseAtEndOfMediaItems = false
-                }
+                if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) sleep.onPausedAtItemEnd()
             }
             override fun onIsPlayingChanged(isPlaying: Boolean) { if (!isPlaying) saveQueueState() }
         })
         eq.attach(player.audioSessionId)
         applyDsp()
-        scope.launch(Dispatchers.Main) { while (true) { delay(140); runCatching { housekeeping() } } }
+        scope.launch(Dispatchers.Main) { while (true) { delay(if (player.isPlaying) 140 else 600); runCatching { housekeeping() } } }
     }
 
     private fun publish() {
@@ -445,30 +443,6 @@ class PlayerManager(
         }
         player.repeatMode = n
         prefs.repeatMode = n
-    }
-
-    fun startSleepTimer(minutes: Int) {
-        cancelSleepTimer()
-        val ms = minutes * 60_000L
-        _sleepEndsAt.value = System.currentTimeMillis() + ms
-        sleepJob = scope.launch {
-            delay(ms)
-            withContext(Dispatchers.Main) { player.pause() }
-            _sleepEndsAt.value = null
-        }
-    }
-
-    /** Pause when the current track finishes. */
-    fun startSleepAtTrackEnd() {
-        cancelSleepTimer()
-        _sleepEndOfTrack.value = true
-        player.pauseAtEndOfMediaItems = true
-    }
-
-    fun cancelSleepTimer() {
-        sleepJob?.cancel(); _sleepEndsAt.value = null
-        _sleepEndOfTrack.value = false
-        player.pauseAtEndOfMediaItems = false
     }
 
     /** Playback restoration: reload the last queue (paused) after the app restarts. */

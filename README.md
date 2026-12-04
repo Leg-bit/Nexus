@@ -54,6 +54,18 @@ The Online tab shows a quality badge (e.g. "FLAC 24-bit / 96 kHz"), filters by f
 - Scan inkremental: `MediaDao.sync()` hanya menulis baris yang berubah dan menghapus yang hilang.
 - Sisa fitur video dihapus (`scanVideo`, `continueWatching`). `local.properties.example` disediakan; jangan bagikan `local.properties`.
 
+## v0.13
+- FullPlayer dipecah: FullPlayer.kt (layar), LyricsView.kt (lirik, karaoke, terjemahan), PlayerEffects.kt (cover, cahaya latar). Pemutar dibagi header, isi, dan kontrol.
+- Layout lebar (tablet, lipat, landscape >= 600dp): cover atau lirik di kiri, kontrol di kanan.
+- SleepTimer dipisah dari PlayerManager. Tes migrasi 2->3 dan 3->4.
+
+## v0.12
+- Rahasia (token ListenBrainz, kunci dan sesi Last.fm) dienkripsi dengan Android Keystore.
+- Antrean scrobble disimpan di disk: yang gagal dikirim dicoba lagi nanti.
+- Android Auto tidak lagi memblokir thread utama saat memilih lagu.
+- Loop pemutar lebih hemat saat dijeda; jam lirik 80 ms; getar halus pada tombol favorit.
+- Tes unit DSP (bypass, EQ datar, band naik, batas clip).
+
 ## v0.11
 - Semua daftar diberi ruang bawah supaya baris terakhir tidak tertutup mini player dan nav.
 - Equalizer dan EQ 10 band disatukan dalam satu panel dengan tab Preset | 10 band.
